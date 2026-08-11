@@ -1,0 +1,2397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VDart Trichy - Enterprise Biometric</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <!-- PDF Generation Libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- Firebase SDKs (App, Auth, Realtime DB) -->
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+</head>
+<body class="bg-gray-50 font-sans text-gray-800 relative min-h-screen">
+
+    <!-- GLOBAL VDART BACKGROUND WATERMARK (Official Web Logo) -->
+    <div class="fixed inset-0 z-0 flex items-center justify-center pointer-events-none opacity-[0.03]">
+        <img src="https://www.vdart.com/wp-content/uploads/2020/02/vdart.svg" 
+             class="w-3/4 max-w-3xl grayscale" alt="VDart Watermark">
+    </div>
+
+    <!-- MAIN NAVBAR (Official Web Logo) -->
+    <nav class="bg-blue-900 text-white p-4 shadow-lg flex justify-between items-center relative z-10">
+        <div class="text-xl font-extrabold tracking-wider flex items-center gap-3">
+            <img src="https://www.vdart.com/wp-content/uploads/2020/02/vdart.svg" 
+                 class="h-8 bg-white p-1.5 rounded" alt="VDart Logo">
+            VDart Secure Attendance
+        </div>
+        <div class="flex items-center gap-4">
+            <!-- LIVE REAL-TIME CLOCK AND SLOT -->
+            <div id="liveClock" class="hidden md:block text-xs font-bold text-blue-200 bg-blue-800 px-3 py-1 rounded shadow-inner border border-blue-700">
+                Loading Time...
+            </div>
+            
+            <span id="navUserInfo" class="text-sm font-bold text-blue-200"></span>
+            <button id="logoutBtn" class="hidden bg-red-500 hover:bg-red-600 px-4 py-2 rounded text-sm font-bold transition shadow">Logout</button>
+        </div>
+    </nav>
+
+    <!-- CONTENT WRAPPER -->
+    <div class="container mx-auto p-4 mt-8 relative z-10">
+        
+        <!-- LOGIN SECTION (Official Web Logo) -->
+        <div id="loginSection" class="max-w-md mx-auto bg-white rounded-xl shadow-xl p-8 border border-gray-100">
+            <h2 class="text-3xl font-bold mb-6 text-center text-blue-900 flex justify-center items-center gap-3">
+                <img src="https://www.vdart.com/wp-content/uploads/2020/02/vdart.svg" 
+                     class="h-10" alt="VDart">
+                Sign In
+            </h2>
+            <div class="mb-4">
+                <label class="block text-sm font-bold mb-2 text-gray-600">Employee / Admin ID</label>
+                <input type="text" id="loginId" placeholder="Enter your ID" class="w-full p-3 border-2 border-gray-200 rounded-lg uppercase focus:outline-none focus:border-blue-500 transition">
+            </div>
+            <div class="mb-6">
+                <label class="block text-sm font-bold mb-2 text-gray-600">Password</label>
+                <input type="password" id="loginPass" placeholder="Enter password (leave blank for new setup)" class="w-full p-3 border-2 border-gray-200 rounded-lg focus:outline-none focus:border-blue-500 transition" maxlength="6">
+            </div>
+            <button onclick="login()" class="w-full bg-blue-600 hover:bg-blue-700 text-white p-3 rounded-lg font-bold text-lg shadow-md transition">Access Portal</button>
+            
+            <p id="loginError" class="text-red-600 text-sm mt-4 text-center font-bold bg-red-50 p-2 rounded hidden"></p>
+        </div>
+
+        <!-- ACCOUNT SETUP SECTION -->
+        <div id="setupSection" class="hidden max-w-xl mx-auto bg-white rounded-xl shadow-xl p-8 border border-gray-100">
+            <h2 class="text-2xl font-bold mb-2 text-center text-blue-900">Account Initialization</h2>
+            <p id="setupInstructions" class="text-sm text-gray-500 mb-6 text-center">Set your security credentials and register your unique facial biometrics.</p>
+            
+            <div id="passwordFieldsBlock">
+                <input type="password" id="setupPass" placeholder="Create Password (Exactly 6 chars)" class="w-full mb-4 p-3 border-2 rounded-lg bg-gray-50" maxlength="6">
+                <select id="setupSecurityQ" class="w-full mb-4 p-3 border-2 rounded-lg bg-gray-50 font-semibold text-gray-700">
+                    <option value="">Select a Security Question...</option>
+                    <option value="pet">What is the name of your first pet?</option>
+                    <option value="school">What high school did you attend?</option>
+                    <option value="city">In what city were you born?</option>
+                </select>
+                <input type="text" id="setupSecurityA" placeholder="Security Answer" class="w-full mb-6 p-3 border-2 rounded-lg bg-gray-50">
+            </div>
+
+            <div class="mb-6 bg-gray-50 p-4 rounded-lg border">
+                <p class="text-sm font-bold text-gray-700 mb-2 flex items-center justify-between">
+                    <span>Facial Registration</span>
+                    <span id="aiSetupStatus" class="text-xs bg-blue-100 text-blue-800 px-2 py-1 rounded">Loading AI...</span>
+                </p>
+                <div class="relative w-64 h-64 mx-auto rounded-lg overflow-hidden bg-black shadow-inner">
+                    <video id="setupVideo" class="w-full h-full object-cover" autoplay muted playsinline></video>
+                </div>
+                <button onclick="captureFaceSetup()" class="mt-4 bg-indigo-600 text-white px-4 py-3 rounded-lg font-bold hover:bg-indigo-700 w-full shadow transition">Scan & Encrypt Face</button>
+                <p id="setupStatus" class="text-sm mt-3 font-bold text-center"></p>
+            </div>
+
+            <button onclick="completeSetup()" class="w-full bg-green-600 hover:bg-green-700 text-white p-3 rounded-lg font-bold shadow-md transition text-lg">Complete Registration</button>
+        </div>
+
+        <!-- MAIN DASHBOARD -->
+        <div id="dashboardSection" class="hidden">
+            
+            <!-- ADMIN / MENTOR NOTIFICATION BANNER -->
+            <div id="userNotifications" class="hidden mb-6 p-4 bg-yellow-50 text-yellow-800 rounded-xl shadow-md border border-yellow-300 relative">
+                <span id="notificationText" class="text-sm font-semibold"></span>
+                <button onclick="clearNotifications()" class="absolute top-2 right-3 text-yellow-600 hover:text-yellow-900 font-extrabold text-lg" title="Dismiss">×</button>
+            </div>
+
+            <!-- TABS NAVIGATION -->
+            <div id="dashboardTabs" class="flex gap-2 mb-6 border-b-2 border-gray-300 pb-0">
+                <button onclick="switchTab('attendance')" id="tab-attendance" class="px-6 py-3 font-bold bg-blue-600 text-white rounded-t-xl transition shadow-md">📍 Attendance Kiosk</button>
+                <button onclick="switchTab('eod')" id="tab-eod" class="px-6 py-3 font-bold bg-gray-200 text-gray-700 hover:bg-indigo-100 rounded-t-xl transition">📝 EOD Reports</button>
+                <button onclick="switchTab('admin')" id="tab-admin" class="hidden px-6 py-3 font-bold bg-gray-200 text-gray-700 hover:bg-red-100 rounded-t-xl transition">⚙️ Admin Center</button>
+            </div>
+
+            <!-- TAB 1: ATTENDANCE VIEW -->
+            <div id="attendanceView" class="hidden">
+                <!-- MENTOR / ADMIN APPROVAL PANEL -->
+                <div id="mentorApprovalPanel" class="hidden bg-white rounded-xl shadow-lg p-6 mb-8 border-t-8 border-yellow-500">
+                    <h3 class="text-xl font-extrabold text-yellow-700 mb-4 border-b pb-2">Pending Manual Approvals</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm border-collapse">
+                            <thead>
+                                <tr class="bg-gray-100 text-gray-700">
+                                    <th class="p-3 border-b">Date & Time</th>
+                                    <th class="p-3 border-b">Employee</th>
+                                    <th class="p-3 border-b">Shift Slot</th>
+                                    <th class="p-3 border-b text-center">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="mentorApprovalBody">
+                                <!-- Populated dynamically -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <!-- Attendance Kiosk -->
+                <div id="attendancePanel" class="bg-white rounded-xl shadow-lg p-6 mb-8 border border-gray-100">
+                    <div class="flex justify-between items-center mb-4 border-b pb-4">
+                        <h3 class="text-2xl font-bold text-blue-900">Biometric Kiosk</h3>
+                        <div class="flex items-center gap-3">
+                            <span id="aiDashboardStatus" class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full">Initializing AI...</span>
+                            <!-- CAMERA ON/OFF TOGGLE SWITCH -->
+                            <div class="flex items-center gap-1.5 bg-gray-100 px-3 py-1 rounded-full border">
+                                <span class="text-xs font-bold text-gray-600">Camera:</span>
+                                <button id="camToggleBtn" onclick="toggleCameraPower()" class="bg-green-600 text-white text-xs font-extrabold px-2 py-0.5 rounded shadow transition">ON</button>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                        <div class="flex flex-col justify-center">
+                            <div class="bg-blue-50 p-4 rounded-lg border border-blue-100 mb-6">
+                                <h4 class="font-bold text-blue-800 mb-2">Punch-In Status:</h4>
+                                <ul class="text-sm text-gray-700 space-y-2">
+                                    <li id="geofenceRuleDisplay">📍 <strong>Geofence:</strong> Enforcing 1km radius</li>
+                                    <li>👤 <strong>Biometric:</strong> Strict 1:1 facial match required</li>
+                                    <li>🕒 <strong>Time Logging:</strong> Shift slot will be auto-calculated.</li>
+                                </ul>
+                            </div>
+                            <button id="verifyBtn" onclick="checkLocationAndMark()" class="bg-green-600 hover:bg-green-700 text-white px-6 py-4 rounded-xl font-bold w-full shadow-lg transition transform hover:scale-105">
+                                Verify & Mark Attendance
+                            </button>
+                            
+                            <!-- MANUAL APPROVAL REQUEST BUTTON -->
+                            <button id="manualReqBtn" onclick="requestManualApproval()" class="mt-4 bg-orange-500 hover:bg-orange-600 text-white px-6 py-3 rounded-xl font-bold w-full shadow-lg transition transform hover:scale-105">
+                                ⚠️ Trouble Verifying? Request Manual Approval
+                            </button>
+
+                            <div id="attStatus" class="mt-6 p-4 rounded-lg hidden font-bold text-center shadow-inner"></div>
+                        </div>
+                        <div class="relative aspect-square w-full max-w-sm mx-auto bg-black rounded-xl overflow-hidden shadow-xl border-4 border-gray-800 flex items-center justify-center">
+                            <video id="attVideo" class="w-full h-full object-cover" autoplay muted playsinline></video>
+                            <div id="cameraOfflineOverlay" class="absolute inset-0 bg-gray-900 text-white flex flex-col items-center justify-center font-bold text-sm hidden">
+                                <span>📷 Camera is OFF</span>
+                                <span class="text-[10px] text-gray-400 mt-1">Click camera switch to turn ON</span>
+                            </div>
+                            <div class="absolute inset-0 border-2 border-blue-500 opacity-30 pointer-events-none"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Data Tables & Monthly Calendar -->
+                <div class="bg-white rounded-xl shadow-lg p-6 border border-gray-100 mt-8">
+                    <h3 id="tableTitle" class="text-xl font-bold mb-4 text-blue-900 border-b pb-2">Today's Attendance Ledger</h3>
+                    
+                    <div class="flex flex-col lg:flex-row gap-6">
+                        
+                        <!-- CALENDAR WIDGET -->
+                        <div class="w-full lg:w-1/3 bg-gray-50 border border-gray-200 rounded-xl p-4 shadow-inner">
+                            <div class="flex justify-between items-center mb-4 relative">
+                                <button onclick="changeMonth(-1)" class="text-gray-400 hover:text-blue-600 font-extrabold px-2">&lt;</button>
+                                <div class="text-center">
+                                    <h4 id="calendarMonthYear" class="font-extrabold text-blue-900 text-sm tracking-wide">Month Year</h4>
+                                    <p id="calendarSubtitle" class="text-[10px] text-gray-500">My Attendance Calendar</p>
+                                    <button id="resetCalBtn" onclick="viewUserCalendar(currentUser.id)" class="hidden text-[9px] mt-1 bg-blue-100 text-blue-800 px-2 py-0.5 rounded shadow hover:bg-blue-200 transition">Back to My Calendar</button>
+                                </div>
+                                <button onclick="changeMonth(1)" class="text-gray-400 hover:text-blue-600 font-extrabold px-2">&gt;</button>
+                            </div>
+                            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-extrabold text-gray-400 mb-2">
+                                <div>Su</div><div>Mo</div><div>Tu</div><div>We</div><div>Th</div><div>Fr</div><div>Sa</div>
+                            </div>
+                            <div id="calendarGrid" class="grid grid-cols-7 gap-1 text-center text-xs font-semibold">
+                                <!-- JS will populate the days here -->
+                            </div>
+                            <div class="mt-4 flex gap-3 text-[10px] justify-center text-gray-500 font-bold border-t pt-3 border-gray-200">
+                                <span class="flex items-center gap-1"><div class="w-2 h-2 bg-green-500 rounded-full shadow-sm"></div> Present</span>
+                                <span class="flex items-center gap-1"><div class="w-2 h-2 bg-red-500 rounded-full shadow-sm"></div> Absent</span>
+                                <span class="flex items-center gap-1"><div class="w-2 h-2 bg-white border border-gray-300 rounded-full"></div> Holiday</span>
+                            </div>
+                        </div>
+
+                        <!-- ATTENDANCE TABLE -->
+                        <div class="w-full lg:w-2/3 overflow-x-auto rounded-lg border bg-white">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="bg-gray-100 text-gray-700">
+                                        <th class="p-4 border-b font-bold">Date & Time</th>
+                                        <th class="p-4 border-b font-bold">Shift Slot</th>
+                                        <th class="p-4 border-b font-bold">Employee</th>
+                                        <th class="p-4 border-b font-bold">Status & Location</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="logTableBody" class="text-sm">
+                                    <!-- JS will populate this with categorized headers -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 2: EOD REPORTS VIEW -->
+            <div id="eodView" class="hidden">
+                <div class="bg-white rounded-xl shadow-lg p-6 mb-8 border border-gray-100 border-t-8 border-indigo-600">
+                    <h3 class="text-2xl font-bold text-indigo-900 mb-4 border-b pb-2">End of Day (EOD) Reports</h3>
+                    
+                    <!-- My EOD Submission & History (Interns & Mentors) -->
+                    <div id="myEodSection" class="mb-8 p-5 bg-indigo-50 border border-indigo-100 rounded-xl shadow-inner hidden">
+                        <h4 id="myEodTitle" class="font-extrabold text-indigo-900 mb-3 text-lg">Submit EOD</h4>
+                        
+                        <!-- HOUR-BASED ENTRY BUILDER -->
+                        <div class="mb-4">
+                            <label class="block text-xs font-bold text-gray-700 mb-2">Hourly Task Breakdown (Add hours worked today):</label>
+                            <div id="hourlyTaskRowsContainer" class="space-y-2 mb-3">
+                                <!-- Dynamic hour rows added here -->
+                            </div>
+                            <button onclick="addHourlyTaskRow()" class="bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded text-xs font-bold shadow transition">+ Add Hour Slot</button>
+                        </div>
+
+                        <textarea id="myEodText" class="w-full p-4 border-2 rounded-lg text-sm bg-white focus:outline-none focus:border-indigo-500" rows="3" placeholder="Additional overall summary, accomplishments, and blockers..."></textarea>
+                        
+                        <div class="flex gap-2 mt-3">
+                            <button id="eodSubmitActionBtn" onclick="submitEOD()" class="bg-indigo-600 text-white px-8 py-3 rounded-lg font-bold shadow-md hover:bg-indigo-700 transition">Submit Hourly EOD Report</button>
+                            <button id="eodCancelEditBtn" onclick="cancelEodEditMode()" class="hidden bg-gray-500 text-white px-4 py-3 rounded-lg font-bold shadow hover:bg-gray-600 transition">Cancel Edit</button>
+                        </div>
+
+                        <!-- MY SUBMITTED EOD HISTORY WITH DATE FILTER & EDIT/DELETE (10 MIN WINDOW) -->
+                        <div class="mt-6 pt-4 border-t border-indigo-200">
+                            <div class="flex flex-col md:flex-row justify-between items-center mb-3 gap-2">
+                                <h5 class="font-bold text-indigo-900 text-sm">📅 My EOD History & Date Viewer</h5>
+                                <div class="flex items-center gap-2">
+                                    <label class="text-xs font-bold text-gray-600">Filter Date:</label>
+                                    <input type="date" id="myEodFilterDate" onchange="renderEODPanel()" class="p-1 border rounded text-xs bg-white">
+                                </div>
+                            </div>
+                            <div id="myEodHistoryList" class="space-y-3">
+                                <!-- Populated dynamically -->
+                            </div>
+                        </div>
+
+                        <div id="myEodDisplay" class="hidden mt-4 p-4 bg-green-50 border border-green-200 rounded-lg text-sm text-green-900 shadow-inner"></div>
+                    </div>
+
+                    <!-- Mentor's Team EOD View & Advanced Date/Intern Bulk PDF Download -->
+                    <div id="mentorEodSection" class="hidden mb-6">
+                        <div class="flex justify-between items-center mb-3 border-b border-gray-300 pb-1">
+                            <h4 class="font-bold text-gray-800">📥 EODs Received from Interns</h4>
+                        </div>
+                        
+                        <!-- ADVANCED MENTOR BULK/SPECIFIC EOD DOWNLOAD PANEL -->
+                        <div class="bg-indigo-50 border border-indigo-200 p-4 rounded-xl mb-4 shadow-sm">
+                            <h5 class="font-bold text-indigo-900 text-xs mb-2 uppercase">🎯 Advanced Mentor EOD Export Center</h5>
+                            <div class="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
+                                <div>
+                                    <label class="block text-[10px] font-bold text-gray-600 mb-1">Select Intern:</label>
+                                    <select id="mentorExportInternSelect" class="w-full p-2 border rounded text-xs bg-white font-semibold text-blue-900">
+                                        <option value="ALL">All Interns (Team)</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-[10px] font-bold text-gray-600 mb-1">Specific Date (Optional):</label>
+                                    <input type="date" id="mentorExportDate" class="w-full p-1.5 border rounded text-xs bg-white">
+                                </div>
+                                <div>
+                                    <button onclick="mentorDownloadAdvancedEODPDF()" class="w-full bg-red-600 hover:bg-red-700 text-white p-2 rounded text-xs font-bold shadow transition flex items-center justify-center gap-1">⬇ Download PDF Report</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div id="adminEodRequests" class="mb-6"></div>
+                        <div id="teamEodList" class="space-y-4"></div>
+                    </div>
+
+                    <!-- Admin's Enterprise EOD View -->
+                    <div id="adminEodSection" class="hidden">
+                        <h4 class="font-bold text-gray-800 mb-3 border-b border-gray-300 pb-1">🏢 Enterprise EOD Ledger</h4>
+                        <div id="enterpriseEodList" class="space-y-4"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TAB 3: ADMIN CENTER VIEW -->
+            <div id="adminView" class="hidden">
+                <div class="bg-white rounded-xl shadow-lg p-6 mb-8 border-t-8 border-red-600">
+                    <h3 class="text-2xl font-extrabold text-red-700 mb-6 border-b pb-2">Admin Command Center</h3>
+                    
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                        
+                        <!-- 1. Create User & Bulk Upload -->
+                        <div class="p-5 border rounded-xl bg-gray-50 shadow-inner">
+                            <h4 class="font-bold mb-3 text-gray-800">1. Onboard Employee / Admin</h4>
+                            
+                            <div class="grid grid-cols-2 gap-2 mb-3">
+                                <input type="text" id="newUserId" placeholder="Custom ID" class="p-2 border rounded-lg text-sm uppercase font-bold">
+                                <input type="text" id="newUserName" placeholder="Full Name" class="p-2 border rounded-lg text-sm">
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-2 mb-3">
+                                <input type="email" id="newUserEmail" placeholder="Full Email (e.g. user@vdart.com)" class="p-2 border rounded-lg text-sm outline-none">
+                                <input type="text" id="newUserDomain" placeholder="Domain (e.g. IT, HR)" class="p-2 border rounded-lg text-sm outline-none">
+                            </div>
+
+                            <div class="grid grid-cols-2 gap-2 mb-4">
+                                <select id="newUserRole" onchange="toggleMentorDropdown()" class="p-2 border rounded-lg text-sm font-semibold bg-white">
+                                    <option value="intern">Role: Intern</option>
+                                    <option value="mentor">Role: Mentor</option>
+                                    <option value="admin" class="font-bold text-red-600">Role: Admin</option>
+                                </select>
+                                <select id="newUserMentor" class="p-2 border rounded-lg text-sm font-semibold bg-white">
+                                    <option value="">Assign Mentor...</option>
+                                </select>
+                            </div>
+                            
+                            <button onclick="addSingleUser()" class="w-full bg-blue-600 text-white p-3 rounded-lg text-sm font-bold hover:bg-blue-700 shadow">Create Single Profile</button>
+
+                            <div class="mt-4 pt-4 border-t border-gray-200">
+                                <p class="text-xs font-bold text-blue-800 mb-1">Bulk Onboard (CSV / Excel)</p>
+                                <p class="text-[10px] text-gray-500 mb-2">Columns: ID, Name, Full Email, Domain, Role, Mentor</p>
+                                <input type="file" id="bulkUploadFile" accept=".csv, .xlsx, .xls" class="w-full text-sm mb-2 p-1 border bg-white rounded">
+                                <button onclick="processBulkUpload()" class="w-full bg-green-600 text-white p-2 rounded-lg text-sm font-bold hover:bg-green-700 shadow">Upload Bulk List</button>
+                            </div>
+                        </div>
+
+                        <!-- 2. Face & Security Management -->
+                        <div class="p-5 border-2 border-yellow-200 rounded-xl bg-yellow-50 shadow-inner">
+                            <h4 class="font-bold mb-3 text-yellow-800">2. Security Controls</h4>
+                            
+                            <div class="mb-4 bg-white p-3 rounded border">
+                                <p class="text-xs font-bold text-gray-600 mb-2">Global Geofence (1km Rule)</p>
+                                <button id="geofenceToggleBtn" onclick="toggleGeofence()" class="w-full bg-green-600 text-white p-2 rounded-lg text-sm font-bold shadow">Enabled (Click to Disable)</button>
+                            </div>
+
+                            <div class="mb-4 bg-white p-3 rounded border">
+                                <p class="text-xs font-bold text-gray-600 mb-2">Global System Timezone</p>
+                                <select id="timezoneSelect" onchange="updateTimezone()" class="w-full p-2 border rounded text-sm font-bold bg-gray-50 text-blue-900 focus:outline-blue-500">
+                                    <option value="local">System Local Time</option>
+                                    <option value="Asia/Kolkata">India (IST)</option>
+                                    <option value="America/New_York">US Eastern (EST/EDT)</option>
+                                    <option value="America/Chicago">US Central (CST/CDT)</option>
+                                    <option value="America/Los_Angeles">US Pacific (PST/PDT)</option>
+                                    <option value="Europe/London">UK (GMT/BST)</option>
+                                    <option value="Asia/Dubai">UAE (GST)</option>
+                                    <option value="Asia/Singapore">Singapore (SGT)</option>
+                                    <option value="Australia/Sydney">Australia (AEST)</option>
+                                </select>
+                            </div>
+
+                            <div class="bg-white p-3 rounded border">
+                                <p class="text-xs font-bold text-gray-600 mb-2">Biometric Reset (Any User / Admin)</p>
+                                <p class="text-xs text-gray-500 mb-2">Wipe any face data. (Their password stays safe!)</p>
+                                <div class="flex gap-2">
+                                    <input type="text" id="resetFaceId" placeholder="Emp / Admin ID" class="w-full p-2 border rounded uppercase text-sm">
+                                    <button onclick="resetUserFace()" class="bg-red-600 text-white px-3 py-2 rounded text-sm font-bold shadow hover:bg-red-700">Wipe Face</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 3. Update My Admin Profile -->
+                        <div class="p-5 border-2 border-blue-200 rounded-xl bg-blue-50 shadow-inner">
+                            <h4 class="font-bold mb-3 text-blue-800">3. Update My Credentials</h4>
+                            <p class="text-xs text-blue-600 mb-3">Change your own Admin ID, Name, Email, Geofence, and Password.</p>
+                            <input type="text" id="editAdminId" placeholder="New Admin ID" class="w-full p-2 border rounded text-sm mb-2 uppercase font-bold">
+                            <input type="text" id="editAdminName" placeholder="Update Name" class="w-full p-2 border rounded text-sm mb-2">
+                            <input type="email" id="editAdminEmail" placeholder="Update Email" class="w-full p-2 border rounded text-sm mb-2">
+                            
+                            <select id="editAdminGeofence" class="w-full p-2 border rounded text-sm mb-2 font-bold text-purple-700">
+                                <option value="false">🌍 Enforce Geofence</option>
+                                <option value="true">🔓 Exempt Geofence (Live Tracking Active)</option>
+                            </select>
+
+                            <input type="password" id="editAdminPass" placeholder="New Password (6 chars)" class="w-full p-2 border rounded text-sm mb-3" maxlength="6">
+                            <button onclick="updateAdminCredentials()" class="w-full bg-indigo-600 text-white p-3 rounded-lg text-sm font-bold shadow hover:bg-indigo-700">Save My Profile</button>
+                        </div>
+
+                        <!-- 4. Data Tools -->
+                        <div class="p-5 border rounded-xl bg-gray-50 shadow-inner flex flex-col justify-between">
+                            <div>
+                                <h4 class="font-bold mb-3 text-gray-800">4. Data Management</h4>
+                                <p class="text-xs text-gray-500 mb-2">Download the complete historical ledger, including past days hidden from the UI.</p>
+                                <div class="flex gap-2 mb-4">
+                                    <button onclick="exportCSV()" class="w-full bg-gray-600 text-white p-3 rounded-lg text-sm font-bold hover:bg-gray-700 shadow">⬇ Download CSV</button>
+                                    <button onclick="exportPDF()" class="w-full bg-red-600 text-white p-3 rounded-lg text-sm font-bold hover:bg-red-700 shadow">⬇ Download PDF</button>
+                                </div>
+                            </div>
+                            <div class="pt-4 border-t border-gray-200 mt-auto">
+                                <input type="password" id="clearPass" placeholder="Require Admin Pass to Purge" class="w-full mb-2 p-2 border rounded-lg text-sm">
+                                <button onclick="clearAttendance()" class="w-full bg-gray-800 text-white p-3 rounded-lg text-sm font-bold hover:bg-black shadow">⚠ Purge All Attendance</button>
+                            </div>
+                        </div>
+
+                        <!-- 5. Global Holiday Management -->
+                        <div class="p-5 border-2 border-green-200 rounded-xl bg-green-50 shadow-inner">
+                            <h4 class="font-bold mb-3 text-green-800">5. Global Holidays</h4>
+                            <p class="text-[10px] text-green-700 mb-2">Saturdays & Sundays are automatic. Add custom company holidays below (Applicable to all calendars).</p>
+                            <div class="flex gap-2 mb-3">
+                                <input type="date" id="newHolidayDate" class="w-full p-2 border rounded text-sm outline-none bg-white border-green-300">
+                                <button onclick="addHoliday()" class="bg-green-600 text-white px-3 py-2 rounded text-sm font-bold shadow hover:bg-green-700">Add</button>
+                            </div>
+                            <div class="h-28 overflow-y-auto border border-green-200 p-2 bg-white rounded text-sm" id="holidayList">
+                                <!-- JS Populates -->
+                            </div>
+                        </div>
+
+                        <!-- 6. Live Employee Directory -->
+                        <div class="col-span-1 lg:col-span-2 mt-2 p-5 border rounded-xl bg-white shadow-inner">
+                            <h4 class="font-bold mb-4 text-gray-800 border-b pb-2 flex justify-between items-center">
+                                <span>6. Live Employee Directory</span>
+                                <span class="text-xs font-normal text-gray-500">Updates in real-time</span>
+                            </h4>
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left text-sm border-collapse">
+                                    <thead>
+                                        <tr class="bg-gray-100 text-gray-700">
+                                            <th class="p-3 border-b">Emp ID</th>
+                                            <th class="p-3 border-b">Name</th>
+                                            <th class="p-3 border-b">Email</th>
+                                            <th class="p-3 border-b">Domain</th>
+                                            <th class="p-3 border-b">Role & Access</th>
+                                            <th class="p-3 border-b">Mentor</th>
+                                            <th class="p-3 border-b">Biometrics</th>
+                                            <th class="p-3 border-b text-center">Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="employeeDirectoryBody">
+                                        <!-- Populated by JS -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+
+<script>
+    // --- LIVE REAL-TIME CLOCK LOGIC ---
+    function startLiveClock() {
+        setInterval(() => {
+            let db = null;
+            try { db = JSON.parse(localStorage.getItem('vdart_db5')); } catch(e){}
+            let tz = (db && db.settings && db.settings.timezone) ? db.settings.timezone : 'local';
+            
+            const now = new Date();
+            let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+            
+            let hourStr = now.toLocaleString('en-US', { ...optsDate, hour: 'numeric', hour12: false });
+            let hour = parseInt(hourStr) % 24;
+
+            let currentSlot = "Out of Shift";
+            if (currentUser && currentUser.role === 'mentor' && hour >= 9 && hour < 18) {
+                currentSlot = "9AM-6PM Full Shift";
+            } else if (hour >= 9 && hour < 13) {
+                currentSlot = "9AM-1PM Slot";
+            } else if (hour >= 14 && hour < 18) {
+                currentSlot = "2PM-6PM Slot";
+            }
+
+            const clockEl = document.getElementById('liveClock');
+            if(clockEl) {
+                let dStr = now.toLocaleDateString(undefined, optsDate);
+                let tStr = now.toLocaleTimeString(undefined, optsDate);
+                clockEl.innerHTML = `${dStr} | ${tStr} | <span class="text-yellow-400 font-extrabold ml-1">${currentSlot}</span>`;
+            }
+        }, 1000);
+    }
+    startLiveClock(); 
+
+    // --- DATABASE WITH FIREBASE AUTH & REALTIME DB SYNC ---
+    const defaultAdmin = { id: 'A0000', name: 'System Admin', email: 'admin@vdart.com', domain: 'Management', role: 'admin', isSetup: true, password: 'admin1', faceDescriptor: null, geofenceExempt: false, notifications: [] };
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyDlNValqGgtsjnJpi5ZRB-mtEP2OixXfbs",
+        authDomain: "vdart-attendace-by-vkv.firebaseapp.com",
+        databaseURL: "https://vdart-attendace-by-vkv-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "vdart-attendace-by-vkv",
+        storageBucket: "vdart-attendace-by-vkv.firebasestorage.app",
+        messagingSenderId: "184719675016",
+        appId: "1:184719675016:web:3d0647070c4de34b8f193d",
+        measurementId: "G-3P5WY5Q2BR"
+    };
+
+    let firebaseInitialized = false;
+    let dbRef = null;
+
+    let memoryDB = { users: [defaultAdmin], logs: [], manualRequests: [], eodReports: [], eodRequests: [], settings: { geofenceEnabled: true, timezone: 'local', holidays: [] } };
+
+    function initDB() {
+        if (typeof firebase !== 'undefined' && firebaseConfig.apiKey !== "YOUR_API_KEY") {
+            try {
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(firebaseConfig);
+                }
+                
+                firebase.auth().signInAnonymously().catch(err => {
+                    console.error("Firebase Auth Blocked:", err);
+                });
+
+                dbRef = firebase.database().ref('vdart_db5');
+                firebaseInitialized = true;
+
+                // Live Real-Time Multi-Device Listener
+                dbRef.on('value', (snapshot) => {
+                    const data = snapshot.val();
+                    if (data && data.users) {
+                        memoryDB = data;
+                        
+                        if (currentUser) {
+                            renderTable();
+                            renderCalendar();
+                            renderEODPanel();
+                            renderMentorApprovals();
+                            checkNotifications();
+                            if (currentUser.role === 'admin') renderEmployeeDirectory();
+                            
+                            if (memoryDB.settings) {
+                                updateGeofenceUI(memoryDB.settings.geofenceEnabled);
+                                const tzSelect = document.getElementById('timezoneSelect');
+                                if (tzSelect && memoryDB.settings.timezone) {
+                                    tzSelect.value = memoryDB.settings.timezone;
+                                }
+                            }
+                        }
+                    } else {
+                        dbRef.set(memoryDB);
+                    }
+                }, (error) => {
+                    console.error("Firebase Rule or Network Block on this device:", error);
+                });
+
+            } catch(e) {
+                console.warn("Firebase Init Error:", e);
+            }
+        } else {
+            console.warn("Firebase SDK not loaded.");
+        }
+    }
+
+    // 🛡️ DEFENSIVE DB GETTER WITH AUTOMATIC ARRAY INITIALIZATION
+    function getDB() { 
+        if (!memoryDB.users) memoryDB.users = [defaultAdmin];
+        if (!memoryDB.logs) memoryDB.logs = [];
+        if (!memoryDB.manualRequests) memoryDB.manualRequests = [];
+        if (!memoryDB.eodReports) memoryDB.eodReports = [];
+        if (!memoryDB.eodRequests) memoryDB.eodRequests = [];
+        if (!memoryDB.settings) memoryDB.settings = { geofenceEnabled: true, timezone: 'local', holidays: [] };
+        if (!memoryDB.settings.holidays) memoryDB.settings.holidays = [];
+        return memoryDB; 
+    }
+
+    function saveDB(db) { 
+        memoryDB = db;
+        if (firebaseInitialized && dbRef) {
+            dbRef.set(db);
+        } else {
+            try {
+                localStorage.setItem('vdart_db5', JSON.stringify(db));
+            } catch(e){}
+        }
+    }
+
+    initDB();
+
+    let currentUser = null;
+    let setupFaceDescriptor = null; 
+    let modelsLoaded = false;
+    let editingUserId = null; 
+    let viewingUserId = null;
+    let calDate = new Date(); 
+    let cameraPowerOn = true;
+    let editingEodId = null;
+    
+    const VDartCoords = { lat: 10.7905, lng: 78.6866 };
+
+    function showError(msg) {
+        const errEl = document.getElementById('loginError');
+        errEl.innerText = msg;
+        errEl.classList.remove('hidden');
+    }
+
+    async function loadModels(statusElementId) {
+        if (modelsLoaded) return;
+        const statusEl = document.getElementById(statusElementId);
+        try {
+            statusEl.innerText = "Downloading AI Weights...";
+            statusEl.className = "text-xs bg-yellow-100 text-yellow-800 px-2 py-1 rounded font-bold animate-pulse";
+            const MODEL_URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+            await faceapi.nets.ssdMobilenetv1.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+            await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+            modelsLoaded = true;
+            statusEl.innerText = "AI Online";
+            statusEl.className = "text-xs bg-green-100 text-green-800 px-2 py-1 rounded font-bold";
+        } catch (e) {
+            statusEl.innerText = "AI Failed";
+            statusEl.className = "text-xs bg-red-100 text-red-800 px-2 py-1 rounded font-bold";
+        }
+    }
+
+    function hideAll() {
+        ['loginSection', 'setupSection', 'dashboardSection'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    }
+
+    function switchTab(tabId) {
+        document.getElementById('attendanceView').classList.add('hidden');
+        document.getElementById('eodView').classList.add('hidden');
+        document.getElementById('adminView').classList.add('hidden');
+
+        ['attendance', 'eod', 'admin'].forEach(t => {
+            let el = document.getElementById('tab-' + t);
+            if(el) {
+                el.classList.remove('bg-blue-600', 'text-white', 'bg-red-600', 'bg-indigo-600');
+                el.classList.add('bg-gray-200', 'text-gray-700');
+            }
+        });
+
+        if (tabId === 'attendance') {
+            document.getElementById('attendanceView').classList.remove('hidden');
+            document.getElementById('tab-attendance').classList.add('bg-blue-600', 'text-white');
+            document.getElementById('tab-attendance').classList.remove('bg-gray-200', 'text-gray-700');
+        } else if (tabId === 'eod') {
+            document.getElementById('eodView').classList.remove('hidden');
+            document.getElementById('tab-eod').classList.add('bg-indigo-600', 'text-white');
+            document.getElementById('tab-eod').classList.remove('bg-gray-200', 'text-gray-700');
+            renderEODPanel();
+        } else if (tabId === 'admin') {
+            document.getElementById('adminView').classList.remove('hidden');
+            document.getElementById('tab-admin').classList.add('bg-red-600', 'text-white');
+            document.getElementById('tab-admin').classList.remove('bg-gray-200', 'text-gray-700');
+        }
+    }
+
+    function checkNotifications() {
+        const notifDiv = document.getElementById('userNotifications');
+        const textSpan = document.getElementById('notificationText');
+        
+        let db = getDB();
+        let uIndex = db.users.findIndex(u => u.id === currentUser.id);
+        
+        if (uIndex > -1 && db.users[uIndex].notifications && db.users[uIndex].notifications.length > 0) {
+            textSpan.innerHTML = "🔔 <strong>SYSTEM NOTIFICATION:</strong><br><br>" + db.users[uIndex].notifications.join("<br><br>");
+            notifDiv.classList.remove('hidden');
+        } else {
+            notifDiv.classList.add('hidden');
+            textSpan.innerHTML = '';
+        }
+    }
+
+    function clearNotifications() {
+        let db = getDB();
+        let uIndex = db.users.findIndex(u => u.id === currentUser.id);
+        if (uIndex > -1) {
+            db.users[uIndex].notifications = [];
+            saveDB(db);
+        }
+        document.getElementById('userNotifications').classList.add('hidden');
+    }
+
+    function login() {
+        try {
+            document.getElementById('loginError').classList.add('hidden');
+            const id = document.getElementById('loginId').value.trim().toUpperCase();
+            const pass = document.getElementById('loginPass').value;
+            
+            if(!id) { showError("Please enter an ID."); return; }
+            let db = getDB();
+            const user = db.users.find(u => u.id === id);
+
+            if (!user) { showError("ID not found. Admin must register you first."); return; }
+            
+            if (!user.isSetup || !user.faceDescriptor) {
+                if (pass !== "" && !user.isSetup) { showError("First login: Leave password blank."); return; }
+                if (user.isSetup && pass !== user.password) { showError("Incorrect Password."); return; }
+                
+                currentUser = user;
+                hideAll();
+                document.getElementById('setupSection').classList.remove('hidden');
+                
+                if(user.isSetup) {
+                    document.getElementById('passwordFieldsBlock').classList.add('hidden');
+                    document.getElementById('setupInstructions').innerText = "System requires a new facial scan. Your existing password is safe.";
+                } else {
+                    document.getElementById('passwordFieldsBlock').classList.remove('hidden');
+                    document.getElementById('setupInstructions').innerText = "Set your security credentials and register your unique facial biometrics.";
+                }
+                
+                startVideo('setupVideo');
+                loadModels('aiSetupStatus');
+                return; 
+            }
+
+            if (user.password !== pass) { showError("Incorrect Password."); return; }
+
+            currentUser = user;
+            document.getElementById('logoutBtn').classList.remove('hidden');
+            document.getElementById('navUserInfo').innerText = `${user.name} (${user.role.toUpperCase()})`;
+            
+            document.getElementById('loginId').value = "";
+            document.getElementById('loginPass').value = "";
+            
+            calDate = new Date(); 
+            viewingUserId = currentUser.id;
+            loadDashboard();
+        } catch (error) {
+            showError("System Error.");
+        }
+    }
+
+    async function captureFaceSetup() {
+        if (!modelsLoaded) { alert("AI not loaded yet."); return; }
+        const status = document.getElementById('setupStatus');
+        status.innerText = "Scanning face... Please look directly at the camera.";
+        status.className = "text-sm mt-3 font-bold text-blue-600 animate-pulse";
+        
+        const video = document.getElementById('setupVideo');
+        let finalDetection = null;
+        
+        for(let i=0; i < 15; i++) {
+            const detections = await faceapi.detectAllFaces(video).withFaceLandmarks().withFaceDescriptors();
+            
+            if (detections.length > 1) {
+                status.innerText = "⚠️ Multiple faces detected! Please stand alone.";
+                status.className = "text-sm mt-3 font-bold text-orange-500";
+                await new Promise(r => setTimeout(r, 500));
+                continue;
+            }
+            
+            if (detections.length === 1 && detections[0].detection.score > 0.8) {
+                finalDetection = detections[0];
+                break;
+            }
+            await new Promise(r => setTimeout(r, 200)); 
+        }
+        
+        if (!finalDetection) {
+            status.innerText = "❌ No clear single face found. Please ensure good lighting and look straight.";
+            status.className = "text-sm mt-3 font-bold text-red-600";
+            return;
+        }
+        
+        let db = getDB();
+        let isDuplicate = false;
+        let adminBypassUsed = false;
+        let existingMatchesCount = 0;
+        let matchedAdminRole = false;
+        
+        const currentDescriptor = Array.from(finalDetection.descriptor);
+        
+        for (let otherUser of db.users) {
+            if (otherUser.id !== currentUser.id && otherUser.faceDescriptor) {
+                const storedDescriptor = new Float32Array(Object.values(otherUser.faceDescriptor));
+                const distance = faceapi.euclideanDistance(finalDetection.descriptor, storedDescriptor);
+                
+                if (distance < 0.40) { 
+                    existingMatchesCount++;
+                    if (otherUser.role === 'admin') {
+                        matchedAdminRole = true;
+                    }
+                }
+            }
+        }
+
+        const isAdminInvolved = (currentUser.role === 'admin' || matchedAdminRole);
+
+        if (!isAdminInvolved && existingMatchesCount > 0) {
+            isDuplicate = true;
+        } else if (isAdminInvolved && existingMatchesCount >= 2) {
+            isDuplicate = true;
+        } else if (isAdminInvolved && existingMatchesCount === 1) {
+            adminBypassUsed = true;
+        }
+
+        if (isDuplicate) {
+            if (isAdminInvolved) {
+                status.innerText = "❌ SECURITY ALERT: Admin face limit reached (Max 2 IDs per face)!";
+            } else {
+                status.innerText = "❌ SECURITY ALERT: This face is already assigned to another Employee ID!";
+            }
+            status.className = "text-sm mt-3 font-bold text-red-600";
+            return;
+        }
+        
+        setupFaceDescriptor = currentDescriptor;
+        
+        if (adminBypassUsed) {
+            status.innerText = "✅ Face Encrypted! (Admin Multi-ID Exception Applied)";
+            status.className = "text-sm mt-3 font-bold text-yellow-600";
+        } else {
+            status.innerText = "✅ Face Data Encrypted & Verified Unique!";
+            status.className = "text-sm mt-3 font-bold text-green-600";
+        }
+    }
+
+    function completeSetup() {
+        let pass = document.getElementById('setupPass').value;
+        let sq = document.getElementById('setupSecurityQ').value;
+        let sa = document.getElementById('setupSecurityA').value.trim().toLowerCase();
+
+        if (!currentUser.isSetup) {
+            if (pass.length !== 6) { alert("Password must be exactly 6 characters."); return; }
+            if (!sq || !sa) { alert("Please complete the security question."); return; }
+        }
+        
+        if (!setupFaceDescriptor) { alert("You must scan your face and ensure it is unique!"); return; }
+
+        let db = getDB();
+        let uIndex = db.users.findIndex(u => u.id === currentUser.id);
+        
+        if (!currentUser.isSetup) {
+            db.users[uIndex].password = pass;
+            db.users[uIndex].securityQ = sq;
+            db.users[uIndex].securityA = sa;
+        }
+        
+        db.users[uIndex].faceDescriptor = setupFaceDescriptor;
+        db.users[uIndex].isSetup = true;
+        saveDB(db);
+        
+        stopVideo('setupVideo');
+        alert("Account Secured! Please log in.");
+        currentUser = null;
+        showLogin();
+    }
+
+    function showLogin() { 
+        hideAll(); 
+        document.getElementById('loginSection').classList.remove('hidden'); 
+        document.getElementById('navUserInfo').innerText = '';
+
+        const notifDiv = document.getElementById('userNotifications');
+        if(notifDiv) {
+            notifDiv.classList.add('hidden');
+            document.getElementById('notificationText').innerHTML = '';
+        }
+
+        const attStatus = document.getElementById('attStatus');
+        if(attStatus) {
+            attStatus.classList.add('hidden');
+            attStatus.innerHTML = '';
+        }
+        
+        if(document.getElementById('verifyBtn')) {
+            document.getElementById('verifyBtn').disabled = false;
+            document.getElementById('verifyBtn').classList.remove('opacity-50');
+        }
+
+        document.getElementById('setupPass').value = '';
+        document.getElementById('setupSecurityQ').value = '';
+        document.getElementById('setupSecurityA').value = '';
+        document.getElementById('setupStatus').innerText = '';
+        
+        setupFaceDescriptor = null;
+        viewingUserId = null;
+    }
+
+    function startVideo(elementId) {
+        if (!cameraPowerOn) return;
+        navigator.mediaDevices.getUserMedia({ 
+            video: { aspectRatio: 1, width: { ideal: 640 }, height: { ideal: 640 } } 
+        }).then(stream => {
+            const vid = document.getElementById(elementId);
+            if (vid) vid.srcObject = stream;
+        }).catch(err => alert("Camera Blocked. Allow permissions."));
+    }
+    
+    function stopVideo(elementId) {
+        const video = document.getElementById(elementId);
+        if (video && video.srcObject) {
+            video.srcObject.getTracks().forEach(track => track.stop());
+            video.srcObject = null;
+        }
+    }
+
+    function toggleCameraPower() {
+        cameraPowerOn = !cameraPowerOn;
+        const btn = document.getElementById('camToggleBtn');
+        const overlay = document.getElementById('cameraOfflineOverlay');
+        
+        if (cameraPowerOn) {
+            btn.innerText = "ON";
+            btn.className = "bg-green-600 text-white text-xs font-extrabold px-2 py-0.5 rounded shadow transition";
+            if (overlay) overlay.classList.add('hidden');
+            startVideo('attVideo');
+        } else {
+            btn.innerText = "OFF";
+            btn.className = "bg-red-600 text-white text-xs font-extrabold px-2 py-0.5 rounded shadow transition";
+            stopVideo('attVideo');
+            if (overlay) overlay.classList.remove('hidden');
+        }
+    }
+
+    function loadDashboard() {
+        hideAll();
+        document.getElementById('dashboardSection').classList.remove('hidden');
+        loadModels('aiDashboardStatus');
+        cameraPowerOn = true;
+        const btn = document.getElementById('camToggleBtn');
+        if(btn) {
+            btn.innerText = "ON";
+            btn.className = "bg-green-600 text-white text-xs font-extrabold px-2 py-0.5 rounded shadow transition";
+        }
+        const overlay = document.getElementById('cameraOfflineOverlay');
+        if(overlay) overlay.classList.add('hidden');
+        
+        startVideo('attVideo');
+        checkNotifications();
+
+        let db = getDB();
+        updateGeofenceUI(db.settings.geofenceEnabled);
+
+        const dbUser = db.users.find(u => u.id === currentUser.id);
+        if(dbUser && dbUser.geofenceExempt) {
+            document.getElementById('geofenceRuleDisplay').innerHTML = "📍 <strong>Geofence:</strong> <span class='text-purple-600 font-bold'>🔓 Exempt (Live Tracking Active)</span>";
+        }
+
+        if (currentUser.role === 'admin') {
+            document.getElementById('tab-admin').classList.remove('hidden');
+            updateMentorDropdown();
+            renderEmployeeDirectory(); 
+            renderHolidayList();
+            
+            document.getElementById('editAdminId').value = currentUser.id;
+            document.getElementById('editAdminName').value = currentUser.name;
+            document.getElementById('editAdminEmail').value = currentUser.email || '';
+            document.getElementById('editAdminGeofence').value = currentUser.geofenceExempt ? 'true' : 'false';
+            document.getElementById('editAdminPass').value = currentUser.password;
+            
+            if(document.getElementById('timezoneSelect')) {
+                document.getElementById('timezoneSelect').value = db.settings.timezone || 'local';
+            }
+        } else {
+            document.getElementById('tab-admin').classList.add('hidden');
+        }
+        
+        renderMentorApprovals(); 
+        switchTab('attendance'); 
+        renderTable();
+        renderCalendar();
+    }
+
+    document.getElementById('logoutBtn').addEventListener('click', () => {
+        stopVideo('attVideo');
+        document.getElementById('logoutBtn').classList.add('hidden');
+        currentUser = null;
+        showLogin();
+    });
+
+    function setStatus(msg, type) {
+        const status = document.getElementById('attStatus');
+        status.classList.remove('hidden');
+        status.innerHTML = msg; 
+        if(type === 'error') status.className = "mt-6 p-4 rounded-lg text-sm text-center shadow-inner bg-red-100 text-red-800 border border-red-300";
+        if(type === 'success') status.className = "mt-6 p-4 rounded-lg font-bold text-center shadow-inner bg-green-100 text-green-800 border border-green-300";
+        if(type === 'info') status.className = "mt-6 p-4 rounded-lg font-bold text-center shadow-inner bg-blue-100 text-blue-800 border border-blue-300";
+    }
+
+    function getDistance(lat1, lon1, lat2, lon2) {
+        const R = 6371e3;
+        const f1 = lat1 * Math.PI/180, f2 = lat2 * Math.PI/180;
+        const df = (lat2-lat1) * Math.PI/180, dl = (lon2-lon1) * Math.PI/180;
+        const a = Math.sin(df/2) * Math.sin(df/2) + Math.cos(f1) * Math.cos(f2) * Math.sin(dl/2) * Math.sin(dl/2);
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+    }
+
+    function requestManualApproval() {
+        let db = getDB();
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        const now = new Date();
+        
+        let hourStr = now.toLocaleString('en-US', { ...optsDate, hour: 'numeric', hour12: false });
+        let hour = parseInt(hourStr) % 24;
+        let currentSlot = "Out of Shift";
+        if (currentUser && currentUser.role === 'mentor' && hour >= 9 && hour < 18) {
+            currentSlot = "9AM-6PM Full Shift";
+        } else if (hour >= 9 && hour < 13) {
+            currentSlot = "9AM-1PM Slot";
+        } else if (hour >= 14 && hour < 18) {
+            currentSlot = "2PM-6PM Slot";
+        }
+
+        const todayStr = now.toLocaleDateString(undefined, optsDate);
+        const timeStr = now.toLocaleTimeString(undefined, optsDate);
+
+        let targetApprover = currentUser.mentor;
+        
+        if (currentUser.role === 'mentor') {
+            targetApprover = 'Admin';
+        } else if (!targetApprover || targetApprover === "None" || targetApprover === "") {
+            setStatus("You have no Mentor assigned to approve requests. Please contact Admin.", "error");
+            return;
+        }
+
+        const alreadyPunched = db.logs.find(l => l.id === currentUser.id && l.date === todayStr);
+        if(alreadyPunched) {
+            setStatus("You already have an attendance record for today.", "error");
+            return;
+        }
+
+        const alreadyReq = db.manualRequests.find(r => r.id === currentUser.id && r.date === todayStr && r.status === 'pending');
+        if(alreadyReq) {
+            setStatus(`Manual request already sent! Waiting for ${targetApprover} approval.`, "info");
+            return;
+        }
+
+        db.manualRequests.push({
+            id: currentUser.id,
+            name: currentUser.name,
+            role: currentUser.role,
+            mentor: targetApprover,
+            date: todayStr,
+            time: timeStr,
+            slot: currentSlot,
+            status: 'pending'
+        });
+        
+        saveDB(db);
+        setStatus(`Manual approval request routed to ${targetApprover}`, "success");
+    }
+
+    function renderMentorApprovals() {
+        const panel = document.getElementById('mentorApprovalPanel');
+        if (!currentUser || (currentUser.role !== 'mentor' && currentUser.role !== 'admin')) {
+            if(panel) panel.classList.add('hidden');
+            return;
+        }
+
+        let db = getDB();
+        let pending = db.manualRequests || [];
+        pending = pending.filter(r => r.status === 'pending');
+
+        if (currentUser.role === 'mentor') {
+            pending = pending.filter(r => r.mentor === currentUser.name);
+        }
+
+        if (pending.length === 0) {
+            panel.classList.add('hidden');
+            return;
+        }
+
+        panel.classList.remove('hidden');
+        const tbody = document.getElementById('mentorApprovalBody');
+        tbody.innerHTML = '';
+
+        pending.forEach(req => {
+            let roleTag = req.role === 'mentor' ? '👔 Mentor' : '🎓 Intern';
+            if (!req.role) {
+                const u = db.users.find(u => u.id === req.id);
+                req.role = u ? u.role : 'intern';
+                roleTag = req.role === 'mentor' ? '👔 Mentor' : '🎓 Intern';
+            }
+
+            let tr = document.createElement('tr');
+            tr.className = "border-b hover:bg-gray-50 transition";
+            tr.innerHTML = `
+                <td class="p-3 text-xs font-bold text-gray-500">${req.date}<br>${req.time}</td>
+                <td class="p-3 font-bold text-blue-900">${req.name}<br><span class="text-xs text-gray-500">${req.id} - ${roleTag}</span></td>
+                <td class="p-3 text-xs font-bold text-indigo-700">${req.slot}</td>
+                <td class="p-3 text-center">
+                    <button onclick="handleManualRequest('${req.id}', '${req.date}', 'Present')" class="bg-green-500 text-white px-3 py-1 rounded text-xs font-bold shadow hover:bg-green-600 mr-2">Approve</button>
+                    <button onclick="handleManualRequest('${req.id}', '${req.date}', 'Absent')" class="bg-red-500 text-white px-3 py-1 rounded text-xs font-bold shadow hover:bg-red-600">Reject</button>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    function handleManualRequest(reqId, reqDate, action) {
+        let db = getDB();
+        let reqIndex = db.manualRequests.findIndex(r => r.id === reqId && r.date === reqDate && r.status === 'pending');
+        if (reqIndex === -1) return;
+
+        let req = db.manualRequests[reqIndex];
+        req.status = action;
+        
+        let approverTitle = currentUser.role === 'admin' ? 'Admin' : 'Mentor';
+
+        if (action === 'Present') {
+            db.logs.push({
+                date: req.date,
+                time: req.time,
+                slot: req.slot,
+                id: req.id,
+                name: req.name,
+                mentor: req.mentor,
+                status: `${approverTitle} Approved`,
+                location: null
+            });
+        } else {
+            db.logs.push({
+                date: req.date,
+                time: req.time,
+                slot: req.slot,
+                id: req.id,
+                name: req.name,
+                mentor: req.mentor,
+                status: `${approverTitle} Rejected (Absent)`,
+                location: null
+            });
+        }
+
+        let userIndex = db.users.findIndex(u => u.id === reqId);
+        if(userIndex > -1) {
+            if(!db.users[userIndex].notifications) db.users[userIndex].notifications = [];
+            db.users[userIndex].notifications.push(`🔔 Your Manual Attendance Request on ${req.date} was marked ${action.toUpperCase()} by ${approverTitle} ${currentUser.name}.`);
+        }
+
+        saveDB(db);
+        renderMentorApprovals();
+        renderTable();
+        renderCalendar();
+    }
+
+    // --- ADVANCED MENTOR EOD PDF EXPORT (ALL OR SPECIFIC INTERN / DATE) ---
+    function mentorDownloadAdvancedEODPDF() {
+        let db = getDB();
+        const selectedIntern = document.getElementById('mentorExportInternSelect').value;
+        const selectedDate = document.getElementById('mentorExportDate').value;
+        
+        let reports = db.eodReports.filter(r => r.role === 'intern' && r.mentor === currentUser.name);
+        
+        if (selectedIntern !== "ALL") {
+            reports = reports.filter(r => r.id === selectedIntern);
+        }
+        if (selectedDate) {
+            reports = reports.filter(r => r.date === selectedDate);
+        }
+
+        if (reports.length === 0) {
+            alert("No EOD reports found matching your export filters.");
+            return;
+        }
+
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        doc.setFontSize(16);
+        doc.text(`Mentor Team EOD Report Summary`, 14, 20);
+        doc.setFontSize(10);
+        doc.text(`Generated by Mentor: ${currentUser.name} | Date: ${new Date().toLocaleString()}`, 14, 28);
+        if(selectedDate) doc.text(`Filtered Date: ${selectedDate}`, 14, 34);
+
+        const tableColumn = ["Date", "Intern Name", "ID", "Hourly Breakdown & Summary"];
+        const tableRows = [];
+
+        reports.forEach(eod => {
+            tableRows.push([eod.date, eod.name, eod.id, eod.content]);
+        });
+
+        doc.autoTable({
+            head: [tableColumn],
+            body: tableRows,
+            startY: selectedDate ? 40 : 35,
+            styles: { fontSize: 8, cellPadding: 3 },
+            columnStyles: { 
+                0: { cellWidth: 25 },
+                1: { cellWidth: 35 },
+                2: { cellWidth: 20 },
+                3: { cellWidth: 'auto' }
+            },
+            headStyles: { fillColor: [79, 70, 229] } 
+        });
+
+        doc.save(`Team_EOD_Report_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
+    }
+
+    // --- HOUR-BASED EOD BUILDER LOGIC ---
+    function addHourlyTaskRow(timeVal = "", taskVal = "") {
+        const container = document.getElementById('hourlyTaskRowsContainer');
+        const rowId = 'hour_row_' + Date.now() + Math.random().toString(36).substr(2, 5);
+        
+        const rowDiv = document.createElement('div');
+        rowDiv.className = "flex gap-2 items-center hourly-task-row";
+        rowDiv.id = rowId;
+        rowDiv.innerHTML = `
+            <select class="p-2 border rounded text-xs bg-white font-semibold text-blue-900 hour-select">
+                <option value="9:00 AM - 10:00 AM" ${timeVal === '9:00 AM - 10:00 AM' ? 'selected' : ''}>9:00 AM - 10:00 AM</option>
+                <option value="10:00 AM - 11:00 AM" ${timeVal === '10:00 AM - 11:00 AM' ? 'selected' : ''}>10:00 AM - 11:00 AM</option>
+                <option value="11:00 AM - 12:00 PM" ${timeVal === '11:00 AM - 12:00 PM' ? 'selected' : ''}>11:00 AM - 12:00 PM</option>
+                <option value="12:00 PM - 1:00 PM" ${timeVal === '12:00 PM - 1:00 PM' ? 'selected' : ''}>12:00 PM - 1:00 PM</option>
+                <option value="1:00 PM - 2:00 PM" ${timeVal === '1:00 PM - 2:00 PM' ? 'selected' : ''}>1:00 PM - 2:00 PM (Lunch)</option>
+                <option value="2:00 PM - 3:00 PM" ${timeVal === '2:00 PM - 3:00 PM' ? 'selected' : ''}>2:00 PM - 3:00 PM</option>
+                <option value="3:00 PM - 4:00 PM" ${timeVal === '3:00 PM - 4:00 PM' ? 'selected' : ''}>3:00 PM - 4:00 PM</option>
+                <option value="4:00 PM - 5:00 PM" ${timeVal === '4:00 PM - 5:00 PM' ? 'selected' : ''}>4:00 PM - 5:00 PM</option>
+                <option value="5:00 PM - 6:00 PM" ${timeVal === '5:00 PM - 6:00 PM' ? 'selected' : ''}>5:00 PM - 6:00 PM</option>
+            </select>
+            <input type="text" placeholder="Task description for this hour..." value="${taskVal}" class="p-2 border rounded text-xs flex-grow bg-white hour-task-input outline-none focus:border-indigo-500">
+            <button onclick="document.getElementById('${rowId}').remove()" class="bg-red-500 hover:bg-red-600 text-white font-extrabold px-3 py-2 rounded text-xs shadow">×</button>
+        `;
+        container.appendChild(rowDiv);
+    }
+
+    // --- EOD SUBMISSION, EDITING, AND DELETION LOGIC (10 MIN WINDOW) ---
+    function submitEOD() {
+        const rows = document.querySelectorAll('.hourly-task-row');
+        let hourlySummary = [];
+        
+        rows.forEach(r => {
+            const tRange = r.querySelector('.hour-select').value;
+            const tDesc = r.querySelector('.hour-task-input').value.trim();
+            if(tDesc) {
+                hourlySummary.push(`[${tRange}] ${tDesc}`);
+            }
+        });
+
+        const generalText = document.getElementById('myEodText').value.trim();
+        
+        if (hourlySummary.length === 0 && !generalText) {
+            return alert("Please add at least one hourly task or summary before submitting.");
+        }
+
+        let fullContent = "";
+        if (hourlySummary.length > 0) {
+            fullContent += "⏱️ HOURLY BREAKDOWN:\n" + hourlySummary.join("\n");
+        }
+        if (generalText) {
+            if (fullContent) fullContent += "\n\n";
+            fullContent += "📝 GENERAL SUMMARY:\n" + generalText;
+        }
+        
+        let db = getDB();
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        const now = new Date();
+        const todayStr = now.toLocaleDateString(undefined, optsDate);
+        const timeStr = now.toLocaleTimeString(undefined, optsDate);
+        const timestamp = now.getTime();
+        
+        if (!db.eodReports) db.eodReports = [];
+        
+        if (editingEodId) {
+            let existing = db.eodReports.find(r => r.eodId === editingEodId);
+            if (existing) {
+                existing.content = fullContent;
+                existing.editedAt = timeStr;
+                existing.statusTag = "✏️ (Edited)";
+            }
+            editingEodId = null;
+            document.getElementById('eodSubmitActionBtn').innerText = "Submit Hourly EOD Report";
+            document.getElementById('eodCancelEditBtn').classList.add('hidden');
+        } else {
+            db.eodReports.push({
+                eodId: 'EOD_' + currentUser.id + '_' + timestamp,
+                id: currentUser.id, 
+                name: currentUser.name, 
+                role: currentUser.role, 
+                mentor: currentUser.mentor || 'None', 
+                date: todayStr, 
+                time: timeStr,
+                timestamp: timestamp,
+                content: fullContent,
+                statusTag: ""
+            });
+        }
+        
+        saveDB(db);
+        document.getElementById('myEodText').value = "";
+        document.getElementById('hourlyTaskRowsContainer').innerHTML = "";
+        addHourlyTaskRow("9:00 AM - 10:00 AM", "");
+        
+        alert("EOD Report Saved Successfully!");
+        renderEODPanel();
+    }
+
+    function startEditEod(eodId) {
+        let db = getDB();
+        let eod = db.eodReports.find(r => r.eodId === eodId);
+        if(!eod) return;
+
+        // Check 10 min window
+        const now = new Date().getTime();
+        const diffMinutes = (now - eod.timestamp) / (1000 * 60);
+        if (diffMinutes > 10) {
+            alert("Editing window has expired (10 minutes limit).");
+            return;
+        }
+
+        editingEodId = eodId;
+        document.getElementById('myEodText').value = eod.content;
+        document.getElementById('eodSubmitActionBtn').innerText = "Update EOD Report";
+        document.getElementById('eodCancelEditBtn').classList.remove('hidden');
+        document.getElementById('myEodText').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cancelEodEditMode() {
+        editingEodId = null;
+        document.getElementById('myEodText').value = "";
+        document.getElementById('eodSubmitActionBtn').innerText = "Submit Hourly EOD Report";
+        document.getElementById('eodCancelEditBtn').classList.add('hidden');
+    }
+
+    function deleteEodReport(eodId) {
+        let db = getDB();
+        let eod = db.eodReports.find(r => r.eodId === eodId);
+        if(!eod) return;
+
+        const now = new Date().getTime();
+        const diffMinutes = (now - eod.timestamp) / (1000 * 60);
+        if (diffMinutes > 10) {
+            alert("Deletion window has expired (10 minutes limit).");
+            return;
+        }
+
+        if (confirm("Are you sure you want to delete this EOD report?")) {
+            db.eodReports = db.eodReports.filter(r => r.eodId !== eodId);
+            saveDB(db);
+            renderEODPanel();
+        }
+    }
+
+    function renderEODPanel() {
+        let db = getDB();
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        const todayStr = new Date().toLocaleDateString(undefined, optsDate);
+
+        const myEodSec = document.getElementById('myEodSection');
+        if (currentUser.role === 'intern' || currentUser.role === 'mentor') {
+            myEodSec.classList.remove('hidden');
+            const targetName = currentUser.role === 'intern' ? `Mentor (${currentUser.mentor || 'None'})` : 'Admin';
+            document.getElementById('myEodTitle').innerText = `Submit Hourly EOD to ${targetName}`;
+
+            const filterDateInput = document.getElementById('myEodFilterDate');
+            if (filterDateInput && !filterDateInput.value) {
+                filterDateInput.value = new Date().toISOString().split('T')[0];
+            }
+            
+            const filterDateVal = filterDateInput ? filterDateInput.value : todayStr;
+            let formattedFilterDate = new Date(filterDateVal).toLocaleDateString(undefined, optsDate);
+
+            let myReports = db.eodReports.filter(r => r.id === currentUser.id);
+            let historyHtml = '';
+            
+            myReports.reverse().forEach(rep => {
+                let canModify = false;
+                if (rep.timestamp) {
+                    const now = new Date().getTime();
+                    const diffMins = (now - rep.timestamp) / (1000 * 60);
+                    if (diffMins <= 10) canModify = true;
+                }
+
+                let modifyBtns = canModify ? `
+                    <div class="mt-2 flex gap-2">
+                        <button onclick="startEditEod('${rep.eodId}')" class="bg-blue-600 hover:bg-blue-700 text-white px-3 py-1 rounded text-[10px] font-bold shadow">✏️ Edit</button>
+                        <button onclick="deleteEodReport('${rep.eodId}')" class="bg-red-600 hover:bg-red-700 text-white px-3 py-1 rounded text-[10px] font-bold shadow">🗑️ Delete</button>
+                    </div>
+                ` : `<span class="text-[10px] text-gray-400 italic mt-1 block">Modification window closed (10m)</span>`;
+
+                let tagBadge = rep.statusTag ? `<span class="bg-yellow-100 text-yellow-800 text-[10px] px-2 py-0.5 rounded font-bold ml-2">${rep.statusTag}</span>` : '';
+
+                historyHtml += `
+                    <div class="bg-white border p-3 rounded-lg shadow-sm text-xs">
+                        <div class="flex justify-between font-extrabold text-indigo-900 border-b pb-1">
+                            <span>📅 Date: ${rep.date} (${rep.time || 'N/A'}) ${tagBadge}</span>
+                        </div>
+                        <div class="mt-2 text-gray-700 whitespace-pre-wrap">${rep.content}</div>
+                        ${modifyBtns}
+                    </div>
+                `;
+            });
+
+            document.getElementById('myEodHistoryList').innerHTML = historyHtml || '<p class="text-xs text-gray-400 italic">No EOD reports found.</p>';
+
+            const container = document.getElementById('hourlyTaskRowsContainer');
+            if (container && container.children.length === 0) {
+                addHourlyTaskRow("9:00 AM - 10:00 AM", "");
+            }
+        } else {
+            myEodSec.classList.add('hidden'); 
+        }
+
+        const mentorSec = document.getElementById('mentorEodSection');
+        if (currentUser.role === 'mentor') {
+            mentorSec.classList.remove('hidden');
+            
+            let uniqueInterns = db.users.filter(u => u.mentor === currentUser.name && u.role === 'intern');
+            const internSelect = document.getElementById('mentorExportInternSelect');
+            if (internSelect) {
+                let selOpts = '<option value="ALL">All Interns (Team)</option>';
+                uniqueInterns.forEach(inr => {
+                    selOpts += `<option value="${inr.id}">${inr.name} (${inr.id})</option>`;
+                });
+                internSelect.innerHTML = selOpts;
+            }
+
+            let reqHtml = '';
+            let pendingReqs = db.eodRequests.filter(r => r.mentorName === currentUser.name && r.status === 'pending');
+            pendingReqs.forEach(req => {
+                reqHtml += `<div class="bg-yellow-100 p-3 border border-yellow-300 rounded-lg flex flex-col md:flex-row justify-between items-center mb-3 shadow-sm">
+                    <span class="text-sm font-semibold text-yellow-900 mb-2 md:mb-0">🔒 Admin requires access to read <strong>${req.internName}</strong>'s EOD for ${req.date}</span>
+                    <div class="flex gap-2">
+                        <button onclick="respondEodReq('${req.reqId}', 'approved')" class="bg-green-600 text-white px-4 py-1.5 rounded text-xs font-bold shadow hover:bg-green-700">Approve Access</button>
+                        <button onclick="respondEodReq('${req.reqId}', 'rejected')" class="bg-red-600 text-white px-4 py-1.5 rounded text-xs font-bold shadow hover:bg-red-700">Deny</button>
+                    </div>
+                </div>`;
+            });
+            document.getElementById('adminEodRequests').innerHTML = reqHtml || '<p class="text-xs text-gray-400 italic mb-4">No pending admin requests.</p>';
+
+            let internHtml = '';
+            let teamEods = db.eodReports.filter(r => r.mentor === currentUser.name && r.role === 'intern').reverse();
+            teamEods.forEach(eod => {
+                let tagBadge = eod.statusTag ? `<span class="bg-yellow-100 text-yellow-800 text-[10px] px-2 py-0.5 rounded font-bold ml-2">${eod.statusTag}</span>` : '';
+                internHtml += `<div class="bg-white border border-gray-200 p-4 rounded-lg shadow-sm text-sm">
+                    <div class="font-extrabold text-blue-900 flex items-center">🎓 ${eod.name} <span class="text-gray-400 font-semibold text-xs ml-2">${eod.date}</span> ${tagBadge}</div>
+                    <div class="mt-2 text-gray-700 whitespace-pre-wrap">${eod.content}</div>
+                </div>`;
+            });
+            document.getElementById('teamEodList').innerHTML = internHtml || '<p class="text-xs text-gray-500">No intern EODs submitted yet.</p>';
+        } else {
+            mentorSec.classList.add('hidden');
+        }
+
+        const adminSec = document.getElementById('adminEodSection');
+        if (currentUser.role === 'admin') {
+            adminSec.classList.remove('hidden');
+            let adminHtml = '';
+            
+            let allEods = db.eodReports.slice().reverse();
+            
+            allEods.forEach(eod => {
+                let tagBadge = eod.statusTag ? `<span class="bg-yellow-100 text-yellow-800 text-[10px] px-2 py-0.5 rounded font-bold ml-2">${eod.statusTag}</span>` : '';
+                if (eod.role === 'mentor') {
+                    adminHtml += `<div class="bg-indigo-50 border border-indigo-200 p-4 rounded-lg shadow-sm text-sm">
+                        <div class="font-extrabold text-indigo-900">👔 Mentor: ${eod.name} <span class="text-indigo-400 font-semibold text-xs ml-2">${eod.date}</span> ${tagBadge}</div>
+                        <div class="mt-2 text-gray-800 whitespace-pre-wrap">${eod.content}</div>
+                    </div>`;
+                } else if (eod.role === 'intern') {
+                    let accessReq = db.eodRequests.find(r => r.internId === eod.id && r.date === eod.date);
+                    
+                    let contentHtml = '';
+                    if (eod.mentor === 'None') {
+                        contentHtml = `<div class="mt-2 text-gray-700 whitespace-pre-wrap border-l-4 border-gray-300 pl-3">${eod.content}</div>`;
+                    } else if (!accessReq) {
+                        contentHtml = `<button onclick="requestEodAccess('${eod.id}', '${eod.name}', '${eod.mentor}', '${eod.date}')" class="mt-2 bg-orange-500 hover:bg-orange-600 text-white px-4 py-1.5 rounded text-xs font-bold shadow">Request Access from ${eod.mentor}</button>`;
+                    } else if (accessReq.status === 'pending') {
+                        contentHtml = `<div class="mt-2 text-orange-600 text-xs font-bold italic">⏳ Request Sent. Pending approval from ${eod.mentor}...</div>`;
+                    } else if (accessReq.status === 'rejected') {
+                        contentHtml = `<div class="mt-2 text-red-600 text-xs font-bold italic">❌ Access Denied by ${eod.mentor}</div>`;
+                    } else if (accessReq.status === 'approved') {
+                        contentHtml = `<div class="mt-2 text-gray-700 whitespace-pre-wrap border-l-4 border-green-500 pl-3">${eod.content}</div>`;
+                    }
+
+                    adminHtml += `<div class="bg-white border border-gray-200 p-4 rounded-lg shadow-sm text-sm mt-4">
+                        <div class="font-extrabold text-blue-900">🎓 Intern: ${eod.name} <span class="text-gray-400 font-semibold text-xs ml-2">${eod.date}</span> ${tagBadge}</div>
+                        ${contentHtml}
+                    </div>`;
+                }
+            });
+            document.getElementById('enterpriseEodList').innerHTML = adminHtml || '<p class="text-xs text-gray-500">No EOD reports submitted yet.</p>';
+        } else {
+            adminSec.classList.add('hidden');
+        }
+    }
+
+    function requestEodAccess(internId, internName, mentorName, date) {
+        let db = getDB();
+        let reqId = 'EOD_REQ_' + new Date().getTime();
+        db.eodRequests.push({
+            reqId, adminId: currentUser.id, internId, internName, mentorName, date, status: 'pending'
+        });
+        
+        let mIndex = db.users.findIndex(u => u.name === mentorName && u.role === 'mentor');
+        if(mIndex > -1) {
+            if(!db.users[mIndex].notifications) db.users[mIndex].notifications = [];
+            db.users[mIndex].notifications.push(`🔒 Admin requested access to read ${internName}'s EOD report for ${date}. Please approve/deny in your EOD Panel.`);
+        }
+        
+        saveDB(db);
+        renderEODPanel();
+    }
+
+    function respondEodReq(reqId, status) {
+        let db = getDB();
+        let req = db.eodRequests.find(r => r.reqId === reqId);
+        if(req) {
+            req.status = status;
+            let aIndex = db.users.findIndex(u => u.id === req.adminId);
+            if(aIndex > -1) {
+                if(!db.users[aIndex].notifications) db.users[aIndex].notifications = [];
+                db.users[aIndex].notifications.push(`Mentor ${currentUser.name} ${status.toUpperCase()} your request to view ${req.internName}'s EOD for ${req.date}.`);
+            }
+        }
+        saveDB(db);
+        renderEODPanel();
+    }
+
+    async function checkLocationAndMark() {
+        if (!modelsLoaded) { setStatus("AI Engine Loading...", "error"); return; }
+        
+        let db = getDB();
+        
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        const now = new Date();
+        let hourStr = now.toLocaleString('en-US', { ...optsDate, hour: 'numeric', hour12: false });
+        let hour = parseInt(hourStr) % 24;
+        
+        let currentSlot = "Out of Shift";
+        if (currentUser && currentUser.role === 'mentor' && hour >= 9 && hour < 18) {
+            currentSlot = "9AM-6PM Full Shift";
+        } else if (hour >= 9 && hour < 13) {
+            currentSlot = "9AM-1PM Slot";
+        } else if (hour >= 14 && hour < 18) {
+            currentSlot = "2PM-6PM Slot";
+        }
+
+        document.getElementById('verifyBtn').disabled = true;
+        document.getElementById('verifyBtn').classList.add('opacity-50');
+
+        const dbUser = db.users.find(u => u.id === currentUser.id);
+        const isExempt = dbUser && dbUser.geofenceExempt === true;
+        const enforceGeofence = db.settings.geofenceEnabled && !isExempt;
+
+        if (navigator.geolocation) {
+            setStatus("Acquiring GPS Location...", "info");
+            
+            navigator.geolocation.getCurrentPosition(async (pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                const dist = getDistance(lat, lng, VDartCoords.lat, VDartCoords.lng);
+                
+                if (enforceGeofence && dist > 1000) { 
+                    setStatus(`Geofence failed. You are ${Math.round(dist)}m away from the office.`, "error"); 
+                    resetVerifyBtn(); return; 
+                }
+                
+                // When geofence is OFF (or exempt), capture and log map location
+                const locationDataToLog = (!enforceGeofence || !db.settings.geofenceEnabled) ? {lat, lng} : null;
+                await executeFaceScanAndLog(currentSlot, locationDataToLog);
+
+            }, async (err) => {
+                if (enforceGeofence) {
+                    setStatus("GPS Error. Allow location permissions to punch in.", "error");
+                    resetVerifyBtn();
+                } else {
+                    await executeFaceScanAndLog(currentSlot, null);
+                }
+            }, { enableHighAccuracy: true });
+        } else {
+            if (enforceGeofence) {
+                setStatus("Geolocation not supported. Use a modern browser.", "error"); 
+                resetVerifyBtn();
+            } else {
+                await executeFaceScanAndLog(currentSlot, null);
+            }
+        }
+    }
+
+    function resetVerifyBtn() {
+        document.getElementById('verifyBtn').disabled = false;
+        document.getElementById('verifyBtn').classList.remove('opacity-50');
+    }
+
+    // --- ANTI-SPOOFING MULTI-FACE AI SCAN (WITH FIREBASE ARRAY PATCH) ---
+    async function executeFaceScanAndLog(slot, locationData) {
+        try {
+            setStatus("Scanning Face... Verifying unique ID signature...", "info");
+            const video = document.getElementById('attVideo');
+            
+            if (!currentUser.faceDescriptor) {
+                 setStatus("Profile lacks biometric data. See Admin.", "error"); 
+                 resetVerifyBtn(); return;
+            }
+
+            const storedDescriptor = new Float32Array(Object.values(currentUser.faceDescriptor));
+            
+            let matchFound = false;
+            let faceDetected = false;
+            let bestDistance = 1.0; 
+            let multipleFacesError = false;
+
+            for(let i=0; i < 15; i++) {
+                const detections = await faceapi.detectAllFaces(video).withFaceLandmarks().withFaceDescriptors();
+                
+                if (detections.length > 1) {
+                    multipleFacesError = true;
+                    setStatus("⚠️ Anti-Spoofing: Multiple faces detected! Please stand alone.", "error");
+                    await new Promise(r => setTimeout(r, 500));
+                    continue; 
+                }
+
+                if (detections.length === 1 && detections[0].detection.score > 0.85) {
+                    faceDetected = true;
+                    multipleFacesError = false;
+                    const distance = faceapi.euclideanDistance(detections[0].descriptor, storedDescriptor);
+                    
+                    if (distance < bestDistance) {
+                        bestDistance = distance;
+                    }
+                    
+                    if (distance <= 0.38) { 
+                        matchFound = true;
+                        break; 
+                    } else {
+                        setStatus(`Scanning... AI analyzing biometrics...`, "info");
+                    }
+                }
+                await new Promise(r => setTimeout(r, 200));
+            }
+
+            if (multipleFacesError && !matchFound) {
+                 setStatus("Verification failed. Ensure no one else is in the camera frame.", "error");
+                 resetVerifyBtn(); return;
+            }
+
+            if (!faceDetected && !multipleFacesError) {
+                setStatus("No clear face detected. Please ensure good lighting and look straight.", "error");
+                resetVerifyBtn(); return;
+            }
+            
+            if (!matchFound) {
+                setStatus(`<strong>SECURITY ALERT: Mismatch!</strong><br>Face does not match the biometric signature for ID [${currentUser.id}].<br><span class="text-xs bg-red-200 text-red-900 px-2 py-1 rounded mt-2 inline-block shadow">AI Deviation Score: ${bestDistance.toFixed(3)} (Must be <= 0.38)</span>`, "error");
+                resetVerifyBtn(); return;
+            }
+
+            logAttendance(slot, locationData);
+            setStatus(`Verified: Welcome, ${currentUser.name}!<br><span class="text-xs bg-green-200 text-green-900 px-2 py-1 rounded mt-2 inline-block shadow">AI Deviation Score: ${bestDistance.toFixed(3)} (Perfect Match)</span>`, "success");
+            resetVerifyBtn();
+
+        } catch(e) {
+            console.error("AI CRASH REPORT:", e);
+            setStatus("Hardware Error. Camera blocked or AI failed. (Press F12 to check console).", "error");
+            resetVerifyBtn();
+        }
+    }
+
+    function logAttendance(slot, locationData) {
+        let db = getDB();
+        if (!db || !db.users) {
+            db = { users: [currentUser], logs: [], settings: { geofenceEnabled: true, timezone: 'local', holidays: [] } };
+        }
+        
+        const now = new Date();
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        
+        const todayStr = now.toLocaleDateString(undefined, optsDate);
+        const timeStr = now.toLocaleTimeString(undefined, optsDate);
+        
+        if (!db.logs) db.logs = [];
+        
+        const alreadyPunched = db.logs.find(l => l.id === currentUser.id && l.date === todayStr);
+        if(alreadyPunched && !confirm("You already punched in today. Log again?")) return;
+
+        db.logs.push({ 
+            date: todayStr, 
+            time: timeStr, 
+            slot: slot,
+            id: currentUser.id, 
+            name: currentUser.name,
+            mentor: currentUser.mentor || 'None',
+            status: 'Verified Present',
+            location: locationData
+        });
+        saveDB(db);
+        renderTable();
+        renderCalendar();
+    }
+
+    // --- MONTHLY CALENDAR WIDGET & OVERRIDE LOGIC ---
+    function viewUserCalendar(id) {
+        viewingUserId = id;
+        calDate = new Date(); 
+        switchTab('attendance'); 
+        renderCalendar();
+        
+        setTimeout(() => {
+            const calElement = document.getElementById('calendarMonthYear');
+            if(calElement) calElement.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 100);
+    }
+
+    function changeMonth(dir) {
+        calDate.setMonth(calDate.getMonth() + dir);
+        renderCalendar();
+    }
+
+    function renderCalendar() {
+        if(!currentUser) return;
+        const db = getDB();
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        
+        const month = calDate.getMonth();
+        const year = calDate.getFullYear();
+        const monthNames = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+        
+        const targetUser = db.users.find(u => u.id === viewingUserId) || currentUser;
+        
+        document.getElementById('calendarMonthYear').innerText = `${monthNames[month]} ${year}`;
+        if (viewingUserId === currentUser.id) {
+            document.getElementById('calendarSubtitle').innerText = "My Attendance Calendar";
+            document.getElementById('resetCalBtn').classList.add('hidden');
+        } else {
+            document.getElementById('calendarSubtitle').innerText = `Viewing: ${targetUser.name}'s Calendar`;
+            document.getElementById('resetCalBtn').classList.remove('hidden');
+        }
+        
+        const firstDay = new Date(year, month, 1).getDay();
+        const daysInMonth = new Date(year, month + 1, 0).getDate();
+        
+        const now = new Date();
+        const todayTzStr = now.toLocaleString('en-US', optsDate);
+        const todayD = new Date(todayTzStr);
+        todayD.setHours(0,0,0,0);
+
+        const grid = document.getElementById('calendarGrid');
+        if(!grid) return;
+        grid.innerHTML = '';
+        
+        for (let i = 0; i < firstDay; i++) {
+            grid.innerHTML += `<div></div>`;
+        }
+        
+        for (let d = 1; d <= daysInMonth; d++) {
+            const cellDate = new Date(year, month, d, 12, 0, 0); 
+            const dayOfWeek = cellDate.getDay();
+            const isWeekend = (dayOfWeek === 0 || dayOfWeek === 6);
+            
+            const yyyy = cellDate.getFullYear();
+            const mm = String(cellDate.getMonth() + 1).padStart(2, '0');
+            const dd = String(cellDate.getDate()).padStart(2, '0');
+            const isoDate = `${yyyy}-${mm}-${dd}`;
+            
+            const isHoliday = isWeekend || (db.settings.holidays || []).includes(isoDate);
+            const cellLogStr = cellDate.toLocaleDateString(undefined, optsDate);
+            
+            const hasPunched = db.logs.some(l => l.id === targetUser.id && l.date === cellLogStr);
+            
+            const cellDateZero = new Date(year, month, d, 0, 0, 0);
+            const isPast = cellDateZero < todayD;
+            const isToday = cellDateZero.getTime() === todayD.getTime();
+
+            let bgClass = "bg-gray-100 text-gray-500 font-medium"; 
+            
+            if (hasPunched) {
+                bgClass = "bg-green-500 text-white font-bold shadow-sm"; 
+            } else if (isHoliday) {
+                bgClass = "bg-white border border-gray-300 text-gray-400"; 
+            } else if (isPast) {
+                bgClass = "bg-red-500 text-white font-bold shadow-sm"; 
+            } else if (isToday) {
+                bgClass = "bg-blue-100 border-2 border-blue-400 text-blue-900 font-extrabold"; 
+            }
+
+            let canEditCal = false;
+            if (currentUser.role === 'admin') {
+                canEditCal = true;
+            } else if (currentUser.role === 'mentor' && targetUser.role === 'intern' && targetUser.mentor === currentUser.name) {
+                canEditCal = true;
+            }
+
+            let onClickEvent = canEditCal ? `onclick="toggleAttendanceOverride('${isoDate}', '${targetUser.id}')"` : '';
+            let cursorClass = canEditCal ? 'cursor-pointer hover:opacity-75 transition ring-2 ring-transparent hover:ring-blue-400' : '';
+
+            grid.innerHTML += `<div ${onClickEvent} class="p-2 rounded-md ${bgClass} flex items-center justify-center ${cursorClass}">${d}</div>`;
+        }
+    }
+
+    function toggleAttendanceOverride(isoDate, targetId) {
+        let db = getDB();
+        const targetUser = db.users.find(u => u.id === targetId);
+
+        let canEdit = false;
+        if (currentUser.role === 'admin') {
+            canEdit = true;
+        } else if (currentUser.role === 'mentor' && targetUser.role === 'intern' && targetUser.mentor === currentUser.name) {
+            canEdit = true;
+        }
+
+        if (!canEdit) return;
+
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        
+        let parts = isoDate.split('-');
+        let cellDate = new Date(parts[0], parts[1]-1, parts[2], 12, 0, 0);
+        let cellLogStr = cellDate.toLocaleDateString(undefined, optsDate);
+
+        const hasPunched = db.logs.some(l => l.id === targetId && l.date === cellLogStr);
+        const action = hasPunched ? 'Absent' : 'Present';
+        
+        const pass = prompt(`ATTENDANCE OVERRIDE:\nMark ${targetUser.name} as ${action.toUpperCase()} on ${cellLogStr}?\n\nEnter your Password to authorize:`);
+        if (pass === null) return; 
+        if (pass !== currentUser.password) {
+            alert("Incorrect Password. Action denied.");
+            return;
+        }
+
+        let approverTitle = currentUser.role === 'admin' ? 'Admin' : 'Mentor';
+
+        if (hasPunched) {
+            db.logs = db.logs.filter(l => !(l.id === targetId && l.date === cellLogStr));
+        } else {
+            db.logs.push({
+                date: cellLogStr,
+                time: `${approverTitle} Override`,
+                slot: "Manual",
+                id: targetId,
+                name: targetUser.name,
+                mentor: targetUser.mentor || 'None',
+                status: `${approverTitle} Modified`,
+                location: null
+            });
+        }
+        
+        let targetIndex = db.users.findIndex(u => u.id === targetId);
+        if (!db.users[targetIndex].notifications) db.users[targetIndex].notifications = [];
+        db.users[targetIndex].notifications.push(`⚠️ ${approverTitle} (${currentUser.name}) explicitly changed your attendance on ${cellLogStr} to ${action.toUpperCase()}.`);
+
+        saveDB(db);
+        alert(`Success: Attendance for ${targetUser.name} on ${cellLogStr} updated to ${action}.`);
+        renderTable();
+        renderCalendar();
+    }
+
+    // --- HOLIDAY ADMIN TOOLS ---
+    function addHoliday() {
+        const dateVal = document.getElementById('newHolidayDate').value;
+        if(!dateVal) return;
+        let db = getDB();
+        if(!db.settings.holidays) db.settings.holidays = [];
+        if(!db.settings.holidays.includes(dateVal)) {
+            db.settings.holidays.push(dateVal);
+            db.settings.holidays.sort();
+            saveDB(db);
+            renderHolidayList();
+            renderCalendar();
+        }
+        document.getElementById('newHolidayDate').value = "";
+    }
+
+    function removeHoliday(dateVal) {
+        let db = getDB();
+        if(!db.settings.holidays) return;
+        db.settings.holidays = db.settings.holidays.filter(d => d !== dateVal);
+        saveDB(db);
+        renderHolidayList();
+        renderCalendar();
+    }
+
+    function renderHolidayList() {
+        const list = document.getElementById('holidayList');
+        if(!list) return;
+        let db = getDB();
+        const hol = db.settings.holidays || [];
+        if(hol.length === 0) {
+            list.innerHTML = `<span class="text-gray-400 text-xs italic">No custom holidays set.</span>`;
+            return;
+        }
+        list.innerHTML = hol.map(h => `
+            <div class="flex justify-between items-center border-b border-gray-100 p-2 hover:bg-gray-50">
+                <span class="font-bold text-gray-700">${h}</span>
+                <button onclick="removeHoliday('${h}')" class="text-red-500 hover:text-red-700 font-extrabold text-xs">X</button>
+            </div>
+        `).join('');
+    }
+
+    // --- ADMIN TOOLS & LIVE INLINE EDITING DASHBOARD ---
+    function renderEmployeeDirectory() {
+        if (!currentUser || currentUser.role !== 'admin') return;
+        let db = getDB();
+        const tbody = document.getElementById('employeeDirectoryBody');
+        tbody.innerHTML = "";
+        
+        db.users.forEach(u => {
+            let tr = document.createElement('tr');
+            tr.className = "border-b hover:bg-gray-50 transition";
+            
+            if (editingUserId === u.id) {
+                let roleOptions = `
+                    <option value="intern" ${u.role === 'intern' ? 'selected' : ''}>Intern</option>
+                    <option value="mentor" ${u.role === 'mentor' ? 'selected' : ''}>Mentor</option>
+                    <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option>
+                `;
+                
+                let mentorOptions = `<option value="">None</option>`;
+                db.users.filter(user => user.role === 'mentor').forEach(m => {
+                    mentorOptions += `<option value="${m.name}" ${u.mentor === m.name ? 'selected' : ''}>${m.name}</option>`;
+                });
+                
+                let geoOptions = `
+                    <option value="false" ${!u.geofenceExempt ? 'selected' : ''}>🌍 Enforce Geofence</option>
+                    <option value="true" ${u.geofenceExempt ? 'selected' : ''}>🔓 Exempt Geofence</option>
+                `;
+
+                tr.innerHTML = `
+                    <td class="p-3 font-extrabold text-blue-900">${u.id}</td>
+                    <td class="p-3"><input type="text" id="editRowName" value="${u.name}" class="border p-2 text-sm w-full rounded focus:outline-blue-500"></td>
+                    <td class="p-3"><input type="email" id="editRowEmail" value="${u.email || ''}" class="border p-2 text-sm w-full rounded focus:outline-blue-500"></td>
+                    <td class="p-3"><input type="text" id="editRowDomain" value="${u.domain || ''}" class="border p-2 text-sm w-full rounded focus:outline-blue-500" placeholder="Domain"></td>
+                    <td class="p-3">
+                        <select id="editRowRole" class="border p-2 text-sm w-full rounded focus:outline-blue-500 mb-1" onchange="toggleInlineMentorDropdown()">${roleOptions}</select>
+                        <select id="editRowGeofence" class="border p-2 text-sm w-full rounded focus:outline-blue-500 text-purple-700 font-bold">${geoOptions}</select>
+                    </td>
+                    <td class="p-3"><select id="editRowMentor" class="border p-2 text-sm w-full rounded focus:outline-blue-500" ${u.role !== 'intern' ? 'disabled' : ''}>${mentorOptions}</select></td>
+                    <td class="p-3 text-xs font-bold text-gray-500 italic">Locked</td>
+                    <td class="p-3 text-center">
+                        <button onclick="saveUserEdit('${u.id}')" class="bg-green-600 text-white px-3 py-1 rounded text-xs font-bold shadow hover:bg-green-700 mr-1">💾 Save</button>
+                        <button onclick="cancelUserEdit()" class="bg-gray-500 text-white px-3 py-1 rounded text-xs font-bold shadow hover:bg-gray-600 mt-1">Cancel</button>
+                    </td>
+                `;
+            } else {
+                let bioBadge = u.faceDescriptor ? 
+                    '<span class="bg-green-100 text-green-800 px-2 py-1 rounded text-xs font-bold border border-green-200">✅ Encrypted</span>' : 
+                    '<span class="bg-red-100 text-red-800 px-2 py-1 rounded text-xs font-bold border border-red-200">❌ Pending</span>';
+                
+                let roleStyle = u.role === 'admin' ? "text-red-700" : (u.role === 'mentor' ? "text-indigo-700" : "text-gray-700");
+                let geoBadge = u.geofenceExempt ? `<br><span class="text-purple-600 text-[10px] font-bold">🔓 Geo-Exempt</span>` : '';
+
+                let actionBtns = `
+                    <button onclick="viewUserCalendar('${u.id}')" class="text-green-600 hover:text-green-800 font-bold text-lg mr-3" title="View Calendar">📅</button>
+                    <button onclick="startUserEdit('${u.id}')" class="text-blue-600 hover:text-blue-800 font-bold text-lg mr-3" title="Edit User">✏️</button>
+                    <button onclick="deleteUser('${u.id}')" class="text-red-500 hover:text-red-700 font-bold text-lg" title="Delete User">🗑️</button>
+                `;
+
+                tr.innerHTML = `
+                    <td class="p-3 font-extrabold text-blue-900">${u.id}</td>
+                    <td class="p-3 font-semibold">${u.name}</td>
+                    <td class="p-3 text-xs text-gray-500">${u.email || 'N/A'}</td>
+                    <td class="p-3 text-xs text-gray-600 font-bold">${u.domain || 'N/A'}</td>
+                    <td class="p-3 uppercase text-xs font-bold ${roleStyle}">${u.role}${geoBadge}</td>
+                    <td class="p-3 text-xs font-semibold">${u.mentor || '—'}</td>
+                    <td class="p-3">${bioBadge}</td>
+                    <td class="p-3 text-center">${actionBtns}</td>
+                `;
+            }
+            tbody.appendChild(tr);
+        });
+    }
+
+    function startUserEdit(id) {
+        editingUserId = id;
+        renderEmployeeDirectory();
+    }
+
+    function cancelUserEdit() {
+        editingUserId = null;
+        renderEmployeeDirectory();
+    }
+
+    function toggleInlineMentorDropdown() {
+        const role = document.getElementById('editRowRole').value;
+        const mentorSelect = document.getElementById('editRowMentor');
+        if (role === 'intern') { mentorSelect.disabled = false; } 
+        else { mentorSelect.disabled = true; mentorSelect.value = ""; }
+    }
+
+    function saveUserEdit(id) {
+        const name = document.getElementById('editRowName').value.trim();
+        const email = document.getElementById('editRowEmail').value.trim();
+        const domain = document.getElementById('editRowDomain').value.trim();
+        const role = document.getElementById('editRowRole').value;
+        const mentor = document.getElementById('editRowMentor').value;
+        const geofenceExempt = document.getElementById('editRowGeofence').value === 'true';
+
+        if(!name || !email) { alert("Name and Email cannot be empty."); return; }
+        
+        let db = getDB();
+        let uIndex = db.users.findIndex(u => u.id === id);
+        if(uIndex > -1) {
+            db.users[uIndex].name = name;
+            db.users[uIndex].email = email;
+            db.users[uIndex].domain = domain;
+            db.users[uIndex].role = role;
+            db.users[uIndex].mentor = role === 'intern' ? mentor : null;
+            db.users[uIndex].geofenceExempt = geofenceExempt;
+            saveDB(db);
+        }
+        
+        editingUserId = null;
+        renderEmployeeDirectory();
+        updateMentorDropdown();
+    }
+
+    function deleteUser(id) {
+        if(id === currentUser.id) { alert("Safety lock: You cannot delete your own account."); return; }
+        
+        if(confirm(`⚠️ WARNING: Are you absolutely sure you want to permanently delete Employee ${id}?\n\nThey will immediately lose all access to the system.`)) {
+            let db = getDB();
+            db.users = db.users.filter(u => u.id !== id);
+            saveDB(db);
+            renderEmployeeDirectory();
+            updateMentorDropdown();
+        }
+    }
+
+    function updateAdminCredentials() {
+        const newId = document.getElementById('editAdminId').value.trim().toUpperCase();
+        const newName = document.getElementById('editAdminName').value.trim();
+        const newEmail = document.getElementById('editAdminEmail').value.trim();
+        const newGeofence = document.getElementById('editAdminGeofence').value === 'true';
+        const newPass = document.getElementById('editAdminPass').value;
+
+        if(newId.length < 4) { alert("Admin ID must be at least 4 characters."); return; }
+        if(!newName) { alert("Name cannot be empty."); return; }
+        if(!newEmail) { alert("Email cannot be empty."); return; }
+        if(newPass.length !== 6) { alert("Password must be exactly 6 characters."); return; }
+
+        let db = getDB();
+        
+        if(newId !== currentUser.id && db.users.find(u => u.id === newId)) {
+            alert("Error: That ID is already assigned to another user.");
+            return;
+        }
+
+        let uIndex = db.users.findIndex(u => u.id === currentUser.id);
+        
+        db.users[uIndex].id = newId;
+        db.users[uIndex].name = newName;
+        db.users[uIndex].email = newEmail;
+        db.users[uIndex].geofenceExempt = newGeofence;
+        db.users[uIndex].password = newPass;
+
+        db.logs.forEach(log => {
+            if(log.id === currentUser.id) {
+                log.id = newId;
+                log.name = newName;
+            }
+        });
+
+        saveDB(db);
+        currentUser = db.users[uIndex]; 
+        
+        document.getElementById('navUserInfo').innerText = `${currentUser.name} (ADMIN)`;
+        alert("Success! Your Admin Credentials have been updated.");
+        
+        renderEmployeeDirectory();
+        renderTable();
+    }
+
+    function toggleMentorDropdown() {
+        const role = document.getElementById('newUserRole').value;
+        const mentorSelect = document.getElementById('newUserMentor');
+        if (role === 'intern') { mentorSelect.disabled = false; } 
+        else { mentorSelect.disabled = true; mentorSelect.value = ""; }
+    }
+
+    function updateMentorDropdown() {
+        let db = getDB();
+        const select = document.getElementById('newUserMentor');
+        select.innerHTML = '<option value="">Assign Mentor...</option>';
+        db.users.filter(u => u.role === 'mentor').forEach(m => {
+            select.innerHTML += `<option value="${m.name}">${m.name} (${m.id})</option>`;
+        });
+    }
+
+    function addSingleUser() {
+        const id = document.getElementById('newUserId').value.trim().toUpperCase();
+        const name = document.getElementById('newUserName').value.trim();
+        const email = document.getElementById('newUserEmail').value.trim();
+        const domain = document.getElementById('newUserDomain').value.trim();
+        const role = document.getElementById('newUserRole').value;
+        const mentor = document.getElementById('newUserMentor').value;
+
+        if (id.length < 4) { alert("ID must be at least 4 characters."); return; }
+        if (!name || !email) { alert("Name and Email required."); return; }
+        
+        let db = getDB();
+        if (db.users.find(u => u.id === id)) { alert("ID already exists."); return; }
+        
+        db.users.push({ 
+            id, name, email: email, domain: domain, role, 
+            mentor: role === 'intern' ? mentor : null,
+            isSetup: false, password: "", faceDescriptor: null, geofenceExempt: false, notifications: [] 
+        });
+        
+        saveDB(db);
+        alert(`Success! ${name} created. They will scan their face on first login.`);
+        
+        document.getElementById('newUserId').value = "";
+        document.getElementById('newUserName').value = "";
+        document.getElementById('newUserEmail').value = "";
+        document.getElementById('newUserDomain').value = "";
+        document.getElementById('newUserMentor').value = "";
+        if(role === 'mentor') updateMentorDropdown(); 
+        
+        renderEmployeeDirectory();
+    }
+
+    function processBulkUpload() {
+        const fileInput = document.getElementById('bulkUploadFile');
+        const file = fileInput.files[0];
+        if (!file) { alert("Please select a CSV or Excel file first."); return; }
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const data = new Uint8Array(e.target.result);
+                const workbook = XLSX.read(data, {type: 'array'});
+                const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+                const rows = XLSX.utils.sheet_to_json(firstSheet, {header: 1}); 
+
+                let db = getDB();
+                let addedCount = 0;
+                let duplicateCount = 0;
+
+                for (let i = 1; i < rows.length; i++) {
+                    const row = rows[i];
+                    if (!row || row.length < 2) continue; 
+
+                    const id = String(row[0] || '').trim().toUpperCase();
+                    const name = String(row[1] || '').trim();
+                    let email = String(row[2] || '').trim();
+                    let domain = String(row[3] || '').trim();
+                    let role = String(row[4] || '').trim().toLowerCase();
+                    const mentor = String(row[5] || '').trim();
+
+                    if (!id || !name) continue;
+                    if (id.length < 4) continue;
+                    
+                    if (!['intern', 'mentor', 'admin'].includes(role)) role = 'intern';
+                    
+                    if (db.users.find(u => u.id === id)) {
+                        duplicateCount++;
+                        continue;
+                    }
+
+                    db.users.push({ 
+                        id, name, email, domain, role, 
+                        mentor: role === 'intern' ? mentor : null,
+                        isSetup: false, password: "", faceDescriptor: null, geofenceExempt: false, notifications: [] 
+                    });
+                    addedCount++;
+                }
+
+                saveDB(db);
+                alert(`Bulk Upload Complete!\n✅ Added: ${addedCount} employees\n⚠️ Skipped (Duplicates/Invalid): ${duplicateCount}`);
+                
+                fileInput.value = "";
+                if (addedCount > 0) {
+                    updateMentorDropdown();
+                    renderEmployeeDirectory();
+                }
+            } catch(error) {
+                alert("Error processing file. Ensure it is a valid CSV or Excel file with the correct columns.");
+            }
+        };
+        reader.readAsArrayBuffer(file);
+    }
+
+    function updateTimezone() {
+        let db = getDB();
+        const tz = document.getElementById('timezoneSelect').value;
+        db.settings.timezone = tz;
+        saveDB(db);
+        alert(`Global Timezone successfully updated to: ${tz === 'local' ? 'System Local Time' : tz}`);
+        renderTable(); 
+        renderCalendar();
+    }
+
+    function toggleGeofence() {
+        let db = getDB();
+        db.settings.geofenceEnabled = !db.settings.geofenceEnabled;
+        saveDB(db);
+        updateGeofenceUI(db.settings.geofenceEnabled);
+        alert(`Geofence is now ${db.settings.geofenceEnabled ? 'ON' : 'OFF'}`);
+    }
+
+    function updateGeofenceUI(isEnabled) {
+        const btn = document.getElementById('geofenceToggleBtn');
+        const ruleDisplay = document.getElementById('geofenceRuleDisplay');
+        if(btn && ruleDisplay) {
+            if(isEnabled) {
+                btn.className = "w-full bg-green-600 text-white p-2 rounded-lg text-sm font-bold shadow";
+                btn.innerText = "Enabled (Click to Disable)";
+                ruleDisplay.innerHTML = "📍 <strong>Geofence:</strong> Enforcing 1km radius";
+            } else {
+                btn.className = "w-full bg-red-600 text-white p-2 rounded-lg text-sm font-bold shadow animate-pulse";
+                btn.innerText = "DISABLED (Click to Enable)";
+                ruleDisplay.innerHTML = "📍 <strong>Geofence:</strong> <span class='text-red-600 font-bold'>DISABLED BY ADMIN (GPS Location Captured)</span>";
+            }
+        }
+    }
+
+    function resetUserFace() {
+        const id = document.getElementById('resetFaceId').value.trim().toUpperCase();
+        if(!id) return;
+        let db = getDB();
+        const userIndex = db.users.findIndex(u => u.id === id);
+        if (userIndex === -1) { alert("User not found."); return; }
+        
+        db.users[userIndex].faceDescriptor = null;
+        saveDB(db);
+        
+        if (currentUser && currentUser.id === id) {
+            alert("Your face data has been wiped. You will now be redirected to re-scan your face.");
+            currentUser = db.users[userIndex];
+            hideAll();
+            document.getElementById('setupSection').classList.remove('hidden');
+            document.getElementById('passwordFieldsBlock').classList.add('hidden');
+            document.getElementById('setupInstructions').innerText = "Admin Face Re-enrollment: Please scan your new face.";
+            startVideo('setupVideo');
+            loadModels('aiSetupStatus');
+            return;
+        }
+
+        alert(`Face data wiped for ${db.users[userIndex].name}. Their password is safe. They must re-scan their face on their next login.`);
+        document.getElementById('resetFaceId').value = "";
+        
+        renderEmployeeDirectory();
+    }
+
+    function renderTable() {
+        let db = getDB();
+        const tbody = document.getElementById('logTableBody');
+        tbody.innerHTML = "";
+        
+        let tz = db.settings.timezone || 'local';
+        let optsDate = tz === 'local' ? undefined : { timeZone: tz };
+        const todayStr = new Date().toLocaleDateString(undefined, optsDate);
+
+        let allLogs = db.logs.filter(log => log.date === todayStr).reverse();
+        allLogs.forEach(log => {
+            const u = db.users.find(u => u.id === log.id);
+            log.role = u ? u.role : 'unknown';
+        });
+
+        let displayLogs = [];
+        
+        if (currentUser.role === 'admin') {
+            displayLogs = allLogs;
+        } else if (currentUser.role === 'mentor') {
+            displayLogs = allLogs.filter(l => l.mentor === currentUser.name || l.id === currentUser.id);
+        } else {
+            displayLogs = allLogs.filter(l => l.id === currentUser.id);
+        }
+
+        if(displayLogs.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-gray-500 font-bold">No attendance activity recorded yet today.</td></tr>`;
+            return;
+        }
+
+        let groupedLogs = [];
+
+        if (currentUser.role === 'admin') {
+            const admins = displayLogs.filter(l => l.role === 'admin');
+            const mentors = displayLogs.filter(l => l.role === 'mentor');
+            const interns = displayLogs.filter(l => l.role === 'intern');
+            const unknown = displayLogs.filter(l => !['admin', 'mentor', 'intern'].includes(l.role));
+            
+            if(admins.length > 0) groupedLogs.push({ category: "👑 Admins", logs: admins });
+            if(mentors.length > 0) groupedLogs.push({ category: "👔 Mentors", logs: mentors });
+            if(interns.length > 0) groupedLogs.push({ category: "🎓 Interns", logs: interns });
+            if(unknown.length > 0) groupedLogs.push({ category: "❓ Archived Accounts", logs: unknown });
+        } else if (currentUser.role === 'mentor') {
+            const me = displayLogs.filter(l => l.id === currentUser.id);
+            const team = displayLogs.filter(l => l.id !== currentUser.id);
+            
+            if(me.length > 0) groupedLogs.push({ category: "👤 My Attendance", logs: me });
+            if(team.length > 0) groupedLogs.push({ category: "👥 My Team", logs: team });
+        } else {
+            if(displayLogs.length > 0) groupedLogs.push({ category: "👤 My Attendance", logs: displayLogs });
+        }
+
+        groupedLogs.forEach(group => {
+            let headerTr = document.createElement('tr');
+            headerTr.className = "bg-blue-50 border-y border-blue-200";
+            headerTr.innerHTML = `<td colspan="4" class="p-3 text-sm font-extrabold text-blue-900 uppercase tracking-wider">${group.category}</td>`;
+            tbody.appendChild(headerTr);
+
+            group.logs.forEach(log => {
+                let tr = document.createElement('tr');
+                tr.className = "border-b hover:bg-gray-50 transition";
+                
+                let mapLinkHtml = log.location 
+                    ? `<br><a href="https://maps.google.com/?q=${log.location.lat},${log.location.lng}" target="_blank" class="text-blue-600 hover:text-blue-800 underline text-[10px] font-extrabold mt-1 inline-block">🗺️ View Live Map (${log.location.lat.toFixed(4)}, ${log.location.lng.toFixed(4)})</a>` 
+                    : `<br><span class="text-gray-400 text-[10px]">No Map Data</span>`;
+                    
+                let canViewCal = currentUser.role === 'admin' || (currentUser.role === 'mentor' && (log.id === currentUser.id || log.mentor === currentUser.name));
+                
+                let calIcon = canViewCal ? `<span onclick="viewUserCalendar('${log.id}')" class="cursor-pointer ml-2 hover:opacity-70 transition text-lg" title="View Calendar">📅</span>` : '';
+                let nameClick = canViewCal ? `onclick="viewUserCalendar('${log.id}')"` : '';
+                let nameHover = canViewCal ? 'cursor-pointer hover:underline' : '';
+
+                tr.innerHTML = `
+                    <td class="p-4 text-xs text-gray-500 font-bold">${log.date} <br> ${log.time}</td>
+                    <td class="p-4 font-bold text-indigo-700 text-xs">${log.slot}</td>
+                    <td class="p-4"><span class="font-extrabold text-blue-900 ${nameHover}" ${nameClick}>${log.name}</span>${calIcon}<br><span class="text-xs text-gray-500">${log.id}</span><br><span class="text-[10px] font-semibold text-gray-400">Mentor: ${log.mentor}</span></td>
+                    <td class="p-4">
+                        <span class="bg-green-100 text-green-800 py-1 px-3 rounded-full text-xs font-bold">${log.status}</span>
+                        ${mapLinkHtml}
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+        });
+    }
+
+    function exportCSV() {
+        let db = getDB();
+        if (db.logs.length === 0) { alert("Database empty."); return; }
+        const csvRows = ["Date,Time,Slot,EmployeeID,Name,Mentor,Status,LocationMap"];
+        
+        db.logs.forEach(log => { 
+            let mapLink = log.location ? `https://maps.google.com/?q=${log.location.lat},${log.location.lng}` : 'No Map';
+            csvRows.push(`${log.date},${log.time},${log.slot},${log.id},${log.name},${log.mentor},${log.status},${mapLink}`); 
+        });
+        
+        const blob = new Blob([csvRows.join('\n')], { type: 'text/csv' });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `VDart_Ledger_${new Date().toLocaleDateString().replace(/\//g, '-')}.csv`;
+        a.click();
+    }
+    
+    function exportPDF() {
+        let db = getDB();
+        if (db.logs.length === 0) { alert("Database empty."); return; }
+        
+        const { jsPDF } = window.jspdf;
+        const doc = new jsPDF();
+        
+        doc.setFontSize(18);
+        doc.text("VDart Enterprise Attendance Ledger", 14, 22);
+        doc.setFontSize(11);
+        doc.text(`Generated: ${new Date().toLocaleString()}`, 14, 30);
+
+        const tableColumn = ["Date", "Time", "Slot", "Emp ID", "Name", "Status"];
+        const tableRows = [];
+
+        db.logs.forEach(log => {
+            const logData = [
+                log.date,
+                log.time,
+                log.slot,
+                log.id,
+                log.name,
+                log.status
+            ];
+            tableRows.push(logData);
+        });
+
+        doc.autoTable({
+            head: [tableColumn],
+            body: tableRows,
+            startY: 40,
+            styles: { fontSize: 8 },
+            headStyles: { fillColor: [30, 58, 138] } 
+        });
+
+        doc.save(`VDart_Ledger_${new Date().toLocaleDateString().replace(/\//g, '-')}.pdf`);
+    }
+
+    function clearAttendance() {
+        const pass = document.getElementById('clearPass').value;
+        if (pass !== currentUser.password) { alert("Access Denied."); return; }
+        if(confirm("Purge all logs? WARNING: This deletes the entire history.")) {
+            let db = getDB();
+            db.logs = [];
+            db.manualRequests = [];
+            db.eodReports = [];
+            db.eodRequests = [];
+            saveDB(db);
+            renderTable();
+            renderCalendar();
+            renderEODPanel();
+            document.getElementById('clearPass').value = '';
+            alert("Ledger purged.");
+        }
+    }
+</script>
+</body>
+</html>
